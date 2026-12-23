@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
-import { Check, Download, Puzzle, Trash2 } from '@lucide/vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { Check, Download, Puzzle, Settings, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 import AddonController from '@/actions/App/Http/Controllers/Admin/AddonController';
+import H5pSettingsController from '@/actions/App/Http/Controllers/Admin/H5pSettingsController';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/format';
@@ -74,19 +75,19 @@ function uninstall(addon: AddonItem): void {
             <article
                 v-for="addon in addons"
                 :key="addon.id"
-                class="grid gap-4 rounded-2xl border p-5"
+                class="grid gap-4 rounded-2xl border-2 border-b-4 border-border p-5"
                 :data-test="`addon-card-${addon.id}`"
             >
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="flex min-w-0 items-start gap-3.5">
                         <span
-                            class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"
+                            class="flex size-11 shrink-0 items-center justify-center rounded-2xl border-2 border-b-4 border-violet-600 bg-violet-500 text-white"
                         >
                             <Puzzle class="size-5" />
                         </span>
                         <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
-                                <h2 class="text-lg font-semibold">
+                                <h2 class="text-lg font-extrabold">
                                     {{ addon.name }}
                                 </h2>
                                 <Badge variant="secondary">{{
@@ -94,7 +95,7 @@ function uninstall(addon: AddonItem): void {
                                 }}</Badge>
                                 <Badge
                                     v-if="addon.installed"
-                                    class="bg-emerald-600 text-white hover:bg-emerald-600"
+                                    class="bg-emerald-500 font-bold text-white hover:bg-emerald-500"
                                 >
                                     Terpasang
                                 </Badge>
@@ -112,7 +113,16 @@ function uninstall(addon: AddonItem): void {
                         </div>
                     </div>
 
-                    <div class="shrink-0">
+                    <div class="flex shrink-0 flex-wrap items-center gap-2">
+                        <Link
+                            v-if="addon.installed && addon.id === 'h5p'"
+                            :href="H5pSettingsController.edit.url()"
+                            class="inline-flex items-center gap-1.5 rounded-xl border-2 border-b-4 border-sky-600 bg-sky-500 px-3 py-1.5 text-xs font-extrabold text-white transition-all hover:bg-sky-400 active:translate-y-0.5 active:border-b-2"
+                            data-test="h5p-settings-link"
+                        >
+                            <Settings class="size-3.5" />
+                            Pengaturan
+                        </Link>
                         <Button
                             v-if="!addon.installed"
                             type="button"

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Content;
 
 use App\Addons\AddonManager;
 use App\Addons\H5p\H5pAddon;
+use App\Addons\H5p\H5pSettings;
 use App\Enums\ItemType;
 use App\Models\Item;
 use App\Models\Space;
@@ -61,8 +62,23 @@ class SaveItemRequest extends FormRequest
             'publish' => ['boolean'],
             'scheduled_at' => $space->isCourse() ? ['nullable', 'date', 'after:now'] : ['prohibited'],
             'h5p_file' => $h5pEnabled
-                ? [$isCreate ? 'required_if:type,h5p' : 'nullable', 'nullable', 'file', 'max:'.config('falcon.uploads.max_kilobytes'), 'extensions:h5p,zip']
+                ? [
+                    $isCreate && $this->input('type') === ItemType::H5p->value ? 'required_without:h5p_studio' : 'nullable',
+                    'nullable',
+                    'file',
+                    'max:'.config('falcon.uploads.max_kilobytes'),
+                    'extensions:h5p,zip',
+                ]
                 : ['prohibited'],
+            'h5p_studio' => $h5pEnabled ? ['nullable', 'string', 'max:200000'] : ['prohibited'],
+            'h5p_settings' => $h5pEnabled ? ['nullable', 'array'] : ['prohibited'],
+            'h5p_settings.scoring_mode' => ['nullable', Rule::in(H5pSettings::SCORING_MODES)],
+            'h5p_settings.max_attempts' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'h5p_settings.resume_enabled' => ['nullable', 'boolean'],
+            'h5p_settings.allow_download' => ['nullable', 'boolean'],
+            'h5p_settings.show_copyright' => ['nullable', 'boolean'],
+            'h5p_settings.show_attempts' => ['nullable', 'boolean'],
+            'h5p_settings.show_learner_report' => ['nullable', 'boolean'],
             'files' => ['array', 'max:20'],
             'files.*' => Uploads::rules(),
             'links' => ['array', 'max:20'],

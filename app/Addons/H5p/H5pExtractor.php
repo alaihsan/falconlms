@@ -28,6 +28,7 @@ final class H5pExtractor
      *     main_library: string,
      *     title: string|null,
      *     storage_dir: string,
+     *     archive_path: string,
      *     original_name: string,
      *     size: int,
      *     metadata: array<string, mixed>,
@@ -101,9 +102,21 @@ final class H5pExtractor
                 }
             }
 
-            $storageDir = 'h5p/packages/'.Str::uuid()->toString();
+            $uuid = Str::uuid()->toString();
+            $storageDir = 'h5p/packages/'.$uuid;
+            $archivePath = 'h5p/archives/'.$uuid.'.h5p';
             $disk = Storage::disk('local');
             $disk->makeDirectory($storageDir);
+
+            $archiveStream = fopen($realPath, 'rb');
+
+            if ($archiveStream !== false) {
+                try {
+                    $disk->put($archivePath, $archiveStream);
+                } finally {
+                    fclose($archiveStream);
+                }
+            }
 
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $entry = $zip->getNameIndex($i);
@@ -125,15 +138,28 @@ final class H5pExtractor
                 }
             }
 
+            $authors = [];
+
+            if (isset($meta['authors']) && is_array($meta['authors'])) {
+                foreach ($meta['authors'] as $author) {
+                    if (is_array($author) && isset($author['name']) && is_string($author['name'])) {
+                        $authors[] = trim($author['name']);
+                    }
+                }
+            }
+
             return [
                 'main_library' => $meta['mainLibrary'],
                 'title' => isset($meta['title']) && is_string($meta['title']) ? trim($meta['title']) : null,
                 'storage_dir' => $storageDir,
+                'archive_path' => $archivePath,
                 'original_name' => Uploads::cleanName($file->getClientOriginalName()),
                 'size' => (int) $file->getSize(),
                 'metadata' => [
                     'language' => isset($meta['language']) && is_string($meta['language']) ? $meta['language'] : 'id',
                     'mainLibrary' => $meta['mainLibrary'],
+                    'license' => isset($meta['license']) && is_string($meta['license']) ? $meta['license'] : null,
+                    'authors' => array_values(array_filter($authors)),
                 ],
             ];
         } finally {

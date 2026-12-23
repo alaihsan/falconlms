@@ -15,9 +15,11 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $main_library
  * @property string|null $title
  * @property string $storage_dir
+ * @property string|null $archive_path
  * @property string $original_name
  * @property int $size
  * @property array<string, mixed>|null $metadata
+ * @property array<string, mixed>|null $settings
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -31,6 +33,7 @@ class H5pPackage extends Model
         return [
             'size' => 'integer',
             'metadata' => 'array',
+            'settings' => 'array',
         ];
     }
 
@@ -39,6 +42,10 @@ class H5pPackage extends Model
         static::deleting(function (self $package): void {
             if ($package->storage_dir !== '') {
                 Storage::disk('local')->deleteDirectory($package->storage_dir);
+            }
+
+            if ($package->archive_path !== null && $package->archive_path !== '') {
+                Storage::disk('local')->delete($package->archive_path);
             }
         });
     }
