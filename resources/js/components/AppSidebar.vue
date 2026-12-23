@@ -6,6 +6,7 @@ import {
     FolderOpen,
     House,
     Library,
+    Puzzle,
     Settings,
     Trash2,
     Users,
@@ -28,10 +29,12 @@ import {
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { home, todo } from '@/routes';
+import { index as addons } from '@/routes/admin/addons';
 import { edit as settings } from '@/routes/admin/settings';
 import { index as users } from '@/routes/admin/users';
 import { show as courseShow } from '@/routes/courses';
 import { show as library } from '@/routes/library';
+import { index as trash } from '@/routes/trash';
 import type { NavItem, Role } from '@/types';
 
 const page = usePage();
@@ -56,10 +59,13 @@ const secondaryNavItems = computed<NavItem[]>(() => [
         ? [{ title: 'To-do', href: todo(), icon: CircleCheckBig }]
         : []),
     { title: 'Kalender', icon: CalendarDays },
-    ...(isTeacher.value ? [{ title: 'Sampah', icon: Trash2 }] : []),
+    ...(isTeacher.value || role.value === 'admin'
+        ? [{ title: 'Sampah', href: trash(), icon: Trash2 }]
+        : []),
     ...(role.value === 'admin'
         ? [
               { title: 'Pengguna', href: users(), icon: Users },
+              { title: 'Pengaya', href: addons(), icon: Puzzle },
               { title: 'Pengaturan', href: settings(), icon: Settings },
           ]
         : []),

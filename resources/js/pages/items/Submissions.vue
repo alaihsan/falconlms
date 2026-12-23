@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { reactive } from 'vue';
+import CommentController from '@/actions/App/Http/Controllers/Courses/CommentController';
 import GradingController from '@/actions/App/Http/Controllers/Submissions/GradingController';
 import AttachmentList from '@/components/content/AttachmentList.vue';
+import CommentThread from '@/components/content/CommentThread.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDateTime } from '@/lib/format';
-import type { Attachment, SubmissionStatus } from '@/types';
+import type { Attachment, CommentItem, SubmissionStatus } from '@/types';
 
 type StudentWork = {
     id: number;
@@ -20,6 +22,7 @@ type StudentWork = {
     score: number | null;
     feedback: string | null;
     attachments: Attachment[];
+    privateComments: CommentItem[];
 };
 
 const props = defineProps<{
@@ -141,6 +144,20 @@ function save(student: StudentWork, returnWork: boolean): void {
                 >
                     Belum ada file.
                 </p>
+
+                <CommentThread
+                    compact
+                    is-private
+                    :comments="student.privateComments"
+                    :post-url="
+                        CommentController.storePrivate.url({
+                            item: item.id,
+                            student: student.id,
+                        })
+                    "
+                    title="Komentar privat"
+                    :placeholder="`Kirim pesan privat ke ${student.name}...`"
+                />
             </div>
 
             <form

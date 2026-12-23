@@ -276,7 +276,13 @@ function meta(item: ItemSummary): string {
                                 </p>
                             </Link>
                             <span
-                                v-if="!item.isPublished"
+                                v-if="item.isScheduled"
+                                class="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                                >Dijadwalkan
+                                {{ formatDateTime(item.publishedAt) }}</span
+                            >
+                            <span
+                                v-else-if="!item.isPublished"
                                 class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800"
                                 >Draf</span
                             >
@@ -356,7 +362,15 @@ function meta(item: ItemSummary): string {
                                         </p>
                                     </Link>
                                     <span
-                                        v-if="!item.isPublished"
+                                        v-if="item.isScheduled"
+                                        class="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                                        >Dijadwalkan
+                                        {{
+                                            formatDateTime(item.publishedAt)
+                                        }}</span
+                                    >
+                                    <span
+                                        v-else-if="!item.isPublished"
                                         class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800"
                                         >Draf</span
                                     >

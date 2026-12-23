@@ -8,6 +8,7 @@ import {
     Image,
     Link2,
     Music,
+    Puzzle,
 } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
 import { computed } from 'vue';
@@ -30,9 +31,12 @@ const icon = computed(() => {
         return byPreview[props.preview ?? ''] ?? File;
     }
 
-    return { material: BookOpenText, assignment: ClipboardList, link: Link2 }[
-        props.type
-    ];
+    return {
+        material: BookOpenText,
+        assignment: ClipboardList,
+        h5p: Puzzle,
+        link: Link2,
+    }[props.type];
 });
 
 const color = computed(
@@ -40,6 +44,7 @@ const color = computed(
         ({
             material: 'bg-blue-100 text-blue-700',
             assignment: 'bg-amber-100 text-amber-700',
+            h5p: 'bg-violet-100 text-violet-700',
             link: 'bg-emerald-100 text-emerald-700',
             file: 'bg-slate-100 text-slate-700',
         })[props.type],

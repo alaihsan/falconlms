@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ExternalLink, Pencil, Send, Trash2, Users } from '@lucide/vue';
+import { computed } from 'vue';
 import ItemController from '@/actions/App/Http/Controllers/Content/ItemController';
+import CommentController from '@/actions/App/Http/Controllers/Courses/CommentController';
 import AttachmentList from '@/components/content/AttachmentList.vue';
+import CommentThread from '@/components/content/CommentThread.vue';
+import H5pPlayer from '@/components/content/H5pPlayer.vue';
+import type { H5pConfig } from '@/components/content/H5pPlayer.vue';
 import ItemIcon from '@/components/content/ItemIcon.vue';
 import SubmissionPanel from '@/components/content/SubmissionPanel.vue';
 import type { StudentSubmission } from '@/components/content/SubmissionPanel.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime, isPast } from '@/lib/format';
 import { index as submissionsIndex } from '@/routes/submissions';
-import type { Attachment, ItemSummary, SpaceRef } from '@/types';
+import type { Attachment, CommentItem, ItemSummary, SpaceRef } from '@/types';
 
 const props = defineProps<{
     item: ItemSummary & {
@@ -23,7 +28,13 @@ const props = defineProps<{
     can: { update: boolean; submit: boolean };
     submission?: StudentSubmission | null;
     submissionStats?: { students: number; turnedIn: number };
+    comments?: CommentItem[];
+    privateComments?: CommentItem[];
+    h5p?: H5pConfig;
 }>();
+
+const page = usePage();
+const currentUserId = computed(() => page.props.auth.user?.id ?? null);
 
 function destroy(): void {
     if (confirm(`Hapus "${props.item.title}"?`)) {
@@ -70,7 +81,14 @@ function destroy(): void {
                         >
                     </div>
                     <p
-                        v-if="!item.isPublished"
+                        v-if="item.isScheduled"
+                        class="mt-2 inline-block rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                    >
+                        Dijadwalkan terbit
+                        {{ formatDateTime(item.publishedAt) }}
+                    </p>
+                    <p
+                        v-else-if="!item.isPublished"
                         class="mt-2 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
                     >
                         Draf, belum terlihat oleh siswa
@@ -124,6 +142,12 @@ function destroy(): void {
                 <ExternalLink class="size-4" /> {{ item.url }}
             </a>
 
+            <H5pPlayer
+                v-if="item.type === 'h5p' && h5p"
+                :h5p="h5p"
+                :max-points="item.maxPoints"
+            />
+
             <!-- Sanitized on the server by App\Support\RichText. -->
             <div v-if="item.body" class="prose-falcon" v-html="item.body" />
 
@@ -132,14 +156,36 @@ function destroy(): void {
                 :attachments="item.attachments"
                 previews
             />
+
+            <CommentThread
+                v-if="space.kind === 'course'"
+                :comments="comments ?? []"
+                :post-url="CommentController.storeForItem.url(item.id)"
+                title="Komentar kelas"
+                placeholder="Tulis komentar atau pertanyaan untuk kelas..."
+            />
         </article>
 
-        <SubmissionPanel
-            v-if="can.submit"
-            :item-id="item.id"
-            :due-at="item.dueAt"
-            :max-points="item.maxPoints"
-            :submission="submission ?? null"
-        />
+        <div v-if="can.submit" class="grid content-start gap-4">
+            <SubmissionPanel
+                :item-id="item.id"
+                :due-at="item.dueAt"
+                :max-points="item.maxPoints"
+                :submission="submission ?? null"
+            />
+            <CommentThread
+                v-if="currentUserId !== null"
+                is-private
+                :comments="privateComments ?? []"
+                :post-url="
+                    CommentController.storePrivate.url({
+                        item: item.id,
+                        student: currentUserId,
+                    })
+                "
+                title="Komentar privat ke guru"
+                placeholder="Tulis komentar privat..."
+            />
+        </div>
     </div>
 </template>

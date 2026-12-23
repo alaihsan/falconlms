@@ -36,6 +36,7 @@ final class Payload
             'topicId' => $item->topic_id,
             'folderId' => $item->folder_id,
             'isPublished' => $item->isPublished(),
+            'isScheduled' => $item->isScheduled(),
             'publishedAt' => $item->published_at?->toIso8601String(),
             'createdAt' => $item->created_at?->toIso8601String(),
             'dueAt' => $item->due_at?->toIso8601String(),
@@ -55,7 +56,7 @@ final class Payload
     }
 
     /**
-     * @return array{id: int, name: string, section: string|null, subject: string|null}
+     * @return array{id: int, name: string, section: string|null, subject: string|null, isArchived: bool, archivedAt: string|null}
      */
     public static function course(Space $course): array
     {
@@ -64,6 +65,8 @@ final class Payload
             'name' => $course->name,
             'section' => $course->section,
             'subject' => $course->subject,
+            'isArchived' => $course->isArchived(),
+            'archivedAt' => $course->archived_at?->toIso8601String(),
         ];
     }
 }

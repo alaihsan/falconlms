@@ -30,6 +30,9 @@ class HomeController extends Controller
             'courses' => $user->courses()->orderBy('name')->get()
                 ->map(fn (Space $course) => Payload::course($course) + ['role' => $roles->get($course->id)?->value])
                 ->values(),
+            'archivedCourses' => $user->archivedCourses()->orderByDesc('archived_at')->get()
+                ->map(fn (Space $course) => Payload::course($course) + ['role' => $roles->get($course->id)?->value])
+                ->values(),
         ];
 
         if ($user->hasRole(Role::Teacher)) {

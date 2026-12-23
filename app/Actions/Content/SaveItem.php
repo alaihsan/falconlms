@@ -2,8 +2,10 @@
 
 namespace App\Actions\Content;
 
+use App\Addons\H5p\H5pExtractor;
 use App\Enums\ItemType;
 use App\Models\Folder;
+use App\Models\H5pPackage;
 use App\Models\Item;
 use App\Models\Space;
 use App\Models\Topic;
@@ -17,11 +19,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Creates and updates materials, assignments and links from the editor.
+ * Creates and updates materials, assignments, H5P packages and links from the editor.
  *
  * $data is the validated request (see SaveItemRequest): title, body, url,
- * due_at, max_points, publish, files, links, remove_attachments and
- * also_save_to_library.
+ * due_at, max_points, publish, scheduled_at, h5p_file, files, links,
+ * remove_attachments and also_save_to_library.
  */
 class SaveItem
 {
@@ -32,8 +34,19 @@ class SaveItem
      */
     public function create(Space $space, User $user, ItemType $type, array $data, ?Folder $folder, ?Topic $topic): Item
     {
-        $item = DB::transaction(function () use ($space, $user, $type, $data, $folder, $topic) {
+        $h5pMeta = $type === ItemType::H5p && isset($data['h5p_file']) && $data['h5p_file'] instanceof UploadedFile
+            ? H5pExtractor::extract($data['h5p_file'])
+            : null;
+
+        $item = DB::transaction(function () use ($space, $user, $type, $data, $folder, $topic, $h5pMeta) {
             $item = new Item($this->attributes($type, $data));
+            $publishedAt = match (true) {
+                ! $space->isCourse() => now(),
+                ! empty($data['publish']) => now(),
+                ! empty($data['scheduled_at']) && is_scalar($data['scheduled_at']) => Carbon::parse((string) $data['scheduled_at']),
+                default => null,
+            };
+
             $item->forceFill([
                 'space_id' => $space->id,
                 'folder_id' => $space->isCourse() ? null : $folder?->id,
@@ -42,8 +55,12 @@ class SaveItem
                 'position' => $space->isCourse() ? NextPosition::atTop($space, $topic?->id) : 0,
                 'created_by' => $user->id,
                 // Library content is always "published" to its owner.
-                'published_at' => $space->isCourse() && empty($data['publish']) ? null : now(),
+                'published_at' => $publishedAt,
             ])->save();
+
+            if ($h5pMeta !== null) {
+                $this->saveH5pPackage($item, $h5pMeta);
+            }
 
             $this->attach($item, $data, $user);
 
@@ -68,8 +85,11 @@ class SaveItem
     {
         $space = $item->space;
         $wasPublished = $item->isPublished();
+        $h5pMeta = $item->isH5p() && isset($data['h5p_file']) && $data['h5p_file'] instanceof UploadedFile
+            ? H5pExtractor::extract($data['h5p_file'])
+            : null;
 
-        DB::transaction(function () use ($item, $space, $user, $data, $topic) {
+        DB::transaction(function () use ($item, $space, $user, $data, $topic, $h5pMeta) {
             $item->fill($this->attributes($item->type, $data));
 
             if ($space->isCourse()) {
@@ -77,12 +97,24 @@ class SaveItem
                     $item->forceFill(['topic_id' => $topic?->id, 'position' => NextPosition::atTop($space, $topic?->id)]);
                 }
 
-                if (! empty($data['publish']) && ! $item->isPublished()) {
-                    $item->forceFill(['published_at' => now()]);
+                if (! $item->isPublished()) {
+                    if (! empty($data['publish'])) {
+                        $item->forceFill(['published_at' => now()]);
+                    } elseif (array_key_exists('scheduled_at', $data)) {
+                        $scheduledAt = ! empty($data['scheduled_at']) && is_scalar($data['scheduled_at'])
+                            ? Carbon::parse((string) $data['scheduled_at'])
+                            : null;
+                        $item->forceFill(['published_at' => $scheduledAt]);
+                    }
                 }
             }
 
             $item->save();
+
+            if ($h5pMeta !== null) {
+                $item->h5pPackage?->delete();
+                $this->saveH5pPackage($item, $h5pMeta);
+            }
 
             if (! empty($data['remove_attachments']) && is_array($data['remove_attachments'])) {
                 // Only attachments of this item; each delete also removes the file from disk.
@@ -116,14 +148,27 @@ class SaveItem
     private function attributes(ItemType $type, array $data): array
     {
         $string = fn (string $key): ?string => isset($data[$key]) && is_scalar($data[$key]) ? (string) $data[$key] : null;
+        $gradable = $type === ItemType::Assignment || $type === ItemType::H5p;
 
         return [
             'title' => (string) $string('title'),
             'body' => RichText::sanitize($string('body')),
             'url' => $type === ItemType::Link ? $string('url') : null,
-            'due_at' => $type === ItemType::Assignment && $string('due_at') ? Carbon::parse((string) $string('due_at')) : null,
-            'max_points' => $type === ItemType::Assignment && $string('max_points') !== null ? (int) $string('max_points') : null,
+            'due_at' => $gradable && $string('due_at') ? Carbon::parse((string) $string('due_at')) : null,
+            'max_points' => $gradable && $string('max_points') !== null ? (int) $string('max_points') : null,
         ];
+    }
+
+    /**
+     * @param  array{main_library: string, title: string|null, storage_dir: string, original_name: string, size: int, metadata: array<string, mixed>}  $meta
+     */
+    private function saveH5pPackage(Item $item, array $meta): void
+    {
+        $package = new H5pPackage;
+        $package->forceFill([
+            'item_id' => $item->id,
+            ...$meta,
+        ])->save();
     }
 
     /**

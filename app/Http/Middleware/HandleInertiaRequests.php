@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Addons\AddonManager;
 use App\Models\Space;
 use App\Support\CreationContext;
 use Illuminate\Http\Request;
@@ -62,6 +63,7 @@ class HandleInertiaRequests extends Middleware
                     ->values(),
                 'unreadNotifications' => $user->unreadNotifications()->count(),
             ] : null,
+            'addons' => fn () => $user ? app(AddonManager::class)->installedIds() : [],
             // Pages that know a more specific place send their own `context`.
             'context' => fn () => $user ? CreationContext::forHome($user)->toArray() : null,
             'uploads' => [
