@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Addons\AttendanceController;
 use App\Http\Controllers\Addons\H5pController;
 use App\Http\Controllers\Addons\H5pLiveController;
 use App\Http\Controllers\Addons\H5pReportController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Install\InstallController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\StudentRecapController;
 use App\Http\Controllers\Submissions\GradingController;
 use App\Http\Controllers\Submissions\SubmissionController;
 use App\Http\Controllers\TodoController;
@@ -60,6 +62,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/', HomeController::class)->name('home');
         Route::get('cari', SearchController::class)->name('search');
         Route::get('todo', TodoController::class)->name('todo');
+        Route::get('rekap', [StudentRecapController::class, 'index'])->name('student.recap');
+        Route::post('rekap/pengumuman/{post}/baca', [StudentRecapController::class, 'togglePostRead'])->name('student.recap.post-read');
 
         // Trash (Sampah)
         Route::get('sampah', [TrashController::class, 'index'])->name('trash.index');
@@ -152,6 +156,18 @@ Route::middleware('auth')->group(function () {
                 Route::post('live/{session}/lanjut', [H5pLiveController::class, 'advance'])->name('live.advance');
                 Route::get('live/{session}/ekspor', [H5pLiveController::class, 'export'])->name('live.export');
             });
+        });
+
+        // Add-on: Attendance / Presensi Kelas (only active when the attendance add-on is installed).
+        Route::middleware(EnsureAddonInstalled::class.':attendance')->group(function () {
+            Route::get('kelas/{course}/presensi', [AttendanceController::class, 'index'])->name('courses.attendance');
+            Route::post('kelas/{course}/presensi', [AttendanceController::class, 'store'])->name('courses.attendance.store');
+            Route::get('kelas/{course}/presensi/ekspor', [AttendanceController::class, 'export'])->name('courses.attendance.export');
+            Route::post('presensi/{session}/hadir-semua', [AttendanceController::class, 'markAllPresent'])->name('attendance.mark-all');
+            Route::put('presensi/{session}/catatan', [AttendanceController::class, 'updateRecords'])->name('attendance.records.update');
+            Route::post('presensi/{session}/kode', [AttendanceController::class, 'toggleCode'])->name('attendance.code');
+            Route::post('presensi/{session}/masuk', [AttendanceController::class, 'checkIn'])->middleware('throttle:30,1')->name('attendance.checkin');
+            Route::delete('presensi/{session}', [AttendanceController::class, 'destroy'])->name('attendance.destroy');
         });
 
         // Notifications
