@@ -15,9 +15,7 @@ bersamaan, saat pemasangan atau kapan saja lewat menu **Pengaturan**.
 ## 1. Jalankan installer
 
 Unduh folder Falcon (tombol **Code > Download ZIP** di GitHub, lalu ekstrak;
-atau `git clone`). Selama installer belum digabung ke cabang `main`, pilih dulu
-cabang `claude/audit-falcon-lms-wu1e2m` di GitHub sebelum mengunduh.
-Buka Docker Desktop dan tunggu sampai siap, lalu:
+atau `git clone`). Buka Docker Desktop dan tunggu sampai siap, lalu:
 
 | Sistem     | Caranya                                      |
 | ---------- | -------------------------------------------- |
