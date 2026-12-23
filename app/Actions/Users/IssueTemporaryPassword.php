@@ -3,6 +3,7 @@
 namespace App\Actions\Users;
 
 use App\Models\User;
+use Illuminate\Support\Str;
 
 class IssueTemporaryPassword
 {
@@ -26,6 +27,7 @@ class IssueTemporaryPassword
         $user->forceFill([
             'password' => $password,
             'must_change_password' => true,
+            'remember_token' => Str::random(60),
         ])->save();
 
         return $password;

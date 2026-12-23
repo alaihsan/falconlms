@@ -8,6 +8,7 @@ use App\Models\Folder;
 use App\Models\Space;
 use App\Models\Topic;
 use App\Support\Payload;
+use App\Support\StorageQuota;
 use App\Support\Uploads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,8 @@ class UploadController extends Controller
                 ? ['nullable', 'integer', Rule::exists('topics', 'id')->where('space_id', $space->id)]
                 : ['prohibited'],
         ]);
+
+        StorageQuota::ensureRoomFor($request->user(), $data['files']);
 
         $folder = isset($data['folder_id']) ? Folder::query()->findOrFail((int) $data['folder_id']) : null;
         $topic = isset($data['topic_id']) ? Topic::query()->findOrFail((int) $data['topic_id']) : null;

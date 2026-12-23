@@ -15,6 +15,7 @@ use App\Models\Topic;
 use App\Models\User;
 use App\Support\CreationContext;
 use App\Support\Payload;
+use App\Support\StorageQuota;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -64,6 +65,7 @@ class ItemController extends Controller
         Gate::authorize('manage', $space);
 
         $data = $request->validated();
+        StorageQuota::ensureRoomFor($request->user(), $data['files'] ?? []);
         $folder = isset($data['folder_id']) ? Folder::query()->findOrFail((int) $data['folder_id']) : null;
         $topic = isset($data['topic_id']) ? Topic::query()->findOrFail((int) $data['topic_id']) : null;
         $item = $saveItem->create($space, $request->user(), ItemType::from($data['type']), $data, $folder, $topic);
@@ -158,6 +160,7 @@ class ItemController extends Controller
         Gate::authorize('update', $item);
 
         $data = $request->validated();
+        StorageQuota::ensureRoomFor($request->user(), $data['files'] ?? []);
         $topic = isset($data['topic_id']) ? Topic::query()->findOrFail((int) $data['topic_id']) : null;
         $saveItem->update($item, $request->user(), $data, $topic);
 

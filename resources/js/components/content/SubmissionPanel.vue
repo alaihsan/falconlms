@@ -47,6 +47,7 @@ const label = computed(() => {
 
 const turnIn = useForm({ body: props.submission?.body ?? '' });
 const uploading = ref(false);
+const fileError = ref<string>();
 const fileInput = ref<HTMLInputElement | null>(null);
 
 function addFiles(event: Event): void {
@@ -64,7 +65,11 @@ function addFiles(event: Event): void {
         {
             forceFormData: true,
             preserveScroll: true,
-            onStart: () => (uploading.value = true),
+            onStart: () => {
+                uploading.value = true;
+                fileError.value = undefined;
+            },
+            onError: (errors) => (fileError.value = Object.values(errors)[0]),
             onFinish: () => (uploading.value = false),
         },
     );
@@ -143,6 +148,7 @@ function unsubmit(): void {
             >
                 <Spinner v-if="uploading" /><Paperclip v-else /> Tambah file
             </Button>
+            <InputError :message="fileError" />
             <Textarea
                 v-model="turnIn.body"
                 placeholder="Jawaban atau catatan untuk guru (opsional)"

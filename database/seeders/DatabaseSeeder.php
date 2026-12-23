@@ -11,6 +11,7 @@ use App\Models\Space;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
@@ -23,6 +24,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('The demo accounts all use the password "password" and must never exist on a real server.');
+        }
+
         User::factory()->admin()->create(['name' => 'Administrator', 'username' => 'admin']);
         $teacher = User::factory()->teacher()->create(['name' => 'Ibu Guru Demo', 'username' => 'guru']);
         $student = User::factory()->create(['name' => 'Siswa Demo', 'username' => 'siswa']);

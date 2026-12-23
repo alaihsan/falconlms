@@ -52,5 +52,7 @@
     "Users": "Pengguna",
     "You joined :name.": "Anda bergabung dengan :name.",
     "Your work was returned with a score of :score.": "Tugas Anda dikembalikan dengan nilai :score.",
-    "Your work was returned.": "Tugas Anda dikembalikan."
+    "Your work was returned.": "Tugas Anda dikembalikan.",
+    "The server is almost out of storage space. Tell the administrator.": "Ruang penyimpanan server hampir penuh. Beri tahu admin.",
+    "Your storage limit of :limit MB is full. Delete files you no longer need.": "Batas penyimpanan Anda (:limit MB) sudah penuh. Hapus berkas yang tidak diperlukan lagi."
 }

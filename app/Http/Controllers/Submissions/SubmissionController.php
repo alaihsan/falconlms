@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Attachment;
 use App\Models\Item;
 use App\Models\Submission;
+use App\Support\StorageQuota;
 use App\Support\Uploads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,8 @@ class SubmissionController extends Controller
             'files' => ['required', 'array', 'min:1', 'max:10'],
             'files.*' => Uploads::rules(),
         ]);
+
+        StorageQuota::ensureRoomFor($request->user(), $data['files']);
 
         $submission = $this->workflow->forStudent($item, $request->user());
         $this->workflow->ensureEditable($submission);

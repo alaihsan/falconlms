@@ -25,6 +25,34 @@ return [
 
         // Files per request when uploading a whole folder.
         'max_files' => (int) env('FALCON_UPLOAD_MAX_FILES', 50),
+
+        // Total size one account may store, by role. 0 means no limit.
+        'quota_megabytes' => [
+            'student' => (int) env('FALCON_QUOTA_STUDENT_MB', 500),
+            'teacher' => (int) env('FALCON_QUOTA_TEACHER_MB', 10240),
+            'admin' => (int) env('FALCON_QUOTA_ADMIN_MB', 0),
+            'guardian' => (int) env('FALCON_QUOTA_GUARDIAN_MB', 100),
+        ],
+
+        // Uploads are refused when the disk would drop below this much free space.
+        'min_free_megabytes' => (int) env('FALCON_MIN_FREE_DISK_MB', 2048),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Login protection
+    |--------------------------------------------------------------------------
+    |
+    | Only failed logins count towards these limits, so a whole school behind
+    | one router can sign in at the same moment. They stop someone trying one
+    | common password on every account.
+    |
+    */
+
+    'login' => [
+        'failures_per_minute_per_address' => (int) env('FALCON_LOGIN_FAILURES_PER_MINUTE', 60),
+        'failures_per_hour_per_address' => (int) env('FALCON_LOGIN_FAILURES_PER_HOUR', 300),
+        'failures_per_hour_per_account' => (int) env('FALCON_LOGIN_FAILURES_PER_ACCOUNT', 30),
     ],
 
     /*
