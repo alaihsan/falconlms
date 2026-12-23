@@ -82,12 +82,21 @@ Cocok untuk internet sekolah pada umumnya, dan router tidak perlu dibuka.
 4. Isi `CLOUDFLARE_TUNNEL_TOKEN=` di file `docker.env`, lalu jalankan installer
    lagi.
 
+Paket gratis Cloudflare membatasi 100 MB per kiriman, jadi file yang mendekati
+100 MB bisa ditolak kalau diunggah lewat domain. Lewat alamat lokal tidak.
+
 ### Cara B: IP publik
 
 1. Buat DNS **A record** domain ke IP publik sekolah.
 2. Di router, teruskan (port forward) port **80** dan **443** ke PC ini.
 3. Buka `https://domain-anda`. Sertifikat Let's Encrypt dibuat otomatis pada
    kunjungan pertama (butuh beberapa detik).
+
+Di Windows dan Mac, Docker Desktop sering melihat semua pengunjung sebagai satu
+alamat. Batas salah password jadi dipakai bersama, sehingga orang luar yang
+menebak-nebak bisa membuat **semua orang** tidak bisa login sampai satu jam.
+Untuk akses dari internet di Docker Desktop, pakai cara A. Cara B lebih cocok di
+server Linux.
 
 ## 5. Cadangan dan pemulihan
 
@@ -123,7 +132,14 @@ docker compose --env-file docker.env up -d
 1. Cadangkan (perintah di atas).
 2. Ganti file di folder Falcon dengan versi baru (`git pull`, atau ekstrak ZIP
    baru). Kalau memakai folder baru, **salin `docker.env` dari folder lama**.
-3. Jalankan installer lagi. Data tetap ada.
+3. Ambil pembaruan keamanan untuk PHP, web server, database, dan Redis:
+
+    ```sh
+    docker compose --env-file docker.env pull --ignore-buildable
+    docker compose --env-file docker.env build --pull
+    ```
+
+4. Jalankan installer lagi. Data tetap ada.
 
 ## Perintah yang sering dipakai
 
@@ -141,6 +157,9 @@ Jalankan di folder Falcon. Di Windows gunakan PowerShell, bukan Command Prompt
 | Copot dan **HAPUS SEMUA** | `docker compose --env-file docker.env down -v`                                          |
 
 ## Masalah umum
+
+- **"Terlalu banyak percobaan" saat login**: tunggu, atau hapus semua hitungan
+  batas dengan `docker compose --env-file docker.env exec web php artisan cache:clear`.
 
 - **Port 80 atau 443 sudah dipakai** (di Windows sering IIS): ubah
   `FALCON_HTTP_PORT` / `FALCON_HTTPS_PORT` di `docker.env`, lalu jalankan
