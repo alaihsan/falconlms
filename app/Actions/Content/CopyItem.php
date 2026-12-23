@@ -6,6 +6,7 @@ use App\Enums\AttachmentKind;
 use App\Enums\ItemType;
 use App\Models\Attachment;
 use App\Models\Folder;
+use App\Models\H5pPackage;
 use App\Models\Item;
 use App\Models\Space;
 use App\Models\Topic;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
 class CopyItem
 {
     /**
-     * Copy an item (with its files) into another space.
+     * Copy an item (with its files and H5P package) into another space.
      *
      * Copies are independent: editing or deleting one never changes the
      * other. `source_item_id` remembers where the copy came from. A loose
@@ -54,7 +55,38 @@ class CopyItem
             $this->copyAttachment($attachment, $copy, $user);
         }
 
+        if ($source->isH5p() && $source->h5pPackage !== null) {
+            $this->copyH5pPackage($source->h5pPackage, $copy);
+        }
+
         return $copy;
+    }
+
+    private function copyH5pPackage(H5pPackage $source, Item $copy): void
+    {
+        $disk = Storage::disk('local');
+        $uuid = Str::uuid()->toString();
+        $newDir = 'h5p/packages/'.$uuid;
+        $disk->makeDirectory($newDir);
+
+        foreach ($disk->allFiles($source->storage_dir) as $file) {
+            $relative = ltrim(substr($file, strlen($source->storage_dir)), '/');
+            $disk->copy($file, $newDir.'/'.$relative);
+        }
+
+        $newArchive = null;
+
+        if ($source->archive_path !== null && $disk->exists($source->archive_path)) {
+            $newArchive = 'h5p/archives/'.$uuid.'.h5p';
+            $disk->copy($source->archive_path, $newArchive);
+        }
+
+        $replica = $source->replicate(['item_id', 'storage_dir', 'archive_path']);
+        $replica->forceFill([
+            'item_id' => $copy->id,
+            'storage_dir' => $newDir,
+            'archive_path' => $newArchive,
+        ])->save();
     }
 
     private function copyAttachment(Attachment $attachment, Item $copy, User $user): void

@@ -1,7 +1,11 @@
 <?php
 
 use App\Http\Controllers\Addons\H5pController;
+use App\Http\Controllers\Addons\H5pLiveController;
+use App\Http\Controllers\Addons\H5pReportController;
+use App\Http\Controllers\Addons\H5pStudentAuthoringController;
 use App\Http\Controllers\Admin\AddonController;
+use App\Http\Controllers\Admin\H5pSettingsController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserImportController;
@@ -127,9 +131,27 @@ Route::middleware('auth')->group(function () {
         Route::get('kelas/{course}/nilai/ekspor', [GradebookController::class, 'export'])->name('courses.grades.export');
 
         // Add-on: H5P interactive content (only active when the h5p add-on is installed).
-        Route::middleware(EnsureAddonInstalled::class.':h5p')->prefix('h5p')->name('h5p.')->group(function () {
-            Route::get('{item}/berkas/{path}', [H5pController::class, 'asset'])->where('path', '.*')->name('asset');
-            Route::post('{item}/xapi', [H5pController::class, 'xapi'])->middleware('throttle:60,1')->name('xapi');
+        Route::middleware(EnsureAddonInstalled::class.':h5p')->group(function () {
+            Route::get('kelas/{course}/live', [H5pLiveController::class, 'index'])->name('courses.live');
+            Route::post('kelas/{course}/live', [H5pLiveController::class, 'store'])->name('courses.live.store');
+            Route::post('kelas/{course}/karya-h5p', [H5pStudentAuthoringController::class, 'store'])->name('courses.h5p.student.store');
+
+            Route::prefix('h5p')->name('h5p.')->group(function () {
+                Route::get('{item}/berkas/{path}', [H5pController::class, 'asset'])->where('path', '.*')->name('asset');
+                Route::get('{item}/unduh', [H5pController::class, 'download'])->name('download');
+                Route::get('{item}/state', [H5pController::class, 'getState'])->name('state.get');
+                Route::post('{item}/state', [H5pController::class, 'saveState'])->middleware('throttle:120,1')->name('state.save');
+                Route::post('{item}/xapi', [H5pController::class, 'xapi'])->middleware('throttle:60,1')->name('xapi');
+                Route::get('{item}/laporan', [H5pReportController::class, 'index'])->name('reports.index');
+                Route::get('{item}/laporan/ekspor', [H5pReportController::class, 'export'])->name('reports.export');
+
+                Route::get('live/{session}', [H5pLiveController::class, 'show'])->name('live.show');
+                Route::get('live/{session}/poll', [H5pLiveController::class, 'poll'])->middleware('throttle:120,1')->name('live.poll');
+                Route::post('live/{session}/jawab', [H5pLiveController::class, 'respond'])->middleware('throttle:60,1')->name('live.respond');
+                Route::post('live/{session}/bingung', [H5pLiveController::class, 'confuse'])->middleware('throttle:60,1')->name('live.confuse');
+                Route::post('live/{session}/lanjut', [H5pLiveController::class, 'advance'])->name('live.advance');
+                Route::get('live/{session}/ekspor', [H5pLiveController::class, 'export'])->name('live.export');
+            });
         });
 
         // Notifications
@@ -148,6 +170,8 @@ Route::middleware('auth')->group(function () {
             Route::get('pengaya', [AddonController::class, 'index'])->name('addons.index');
             Route::post('pengaya/{addon}/pasang', [AddonController::class, 'install'])->name('addons.install');
             Route::delete('pengaya/{addon}', [AddonController::class, 'uninstall'])->name('addons.uninstall');
+            Route::get('pengaya/h5p', [H5pSettingsController::class, 'edit'])->name('addons.h5p.edit');
+            Route::put('pengaya/h5p', [H5pSettingsController::class, 'update'])->name('addons.h5p.update');
             Route::get('pengaturan', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::put('pengaturan', [SettingsController::class, 'update'])->name('settings.update');
             Route::get('pengaturan/periksa-domain', [SettingsController::class, 'check'])->middleware('throttle:20,1')->name('settings.check');

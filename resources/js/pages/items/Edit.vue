@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { Paperclip, Plus, X } from '@lucide/vue';
+import { Paperclip, Plus, Sparkles, Upload, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ItemController from '@/actions/App/Http/Controllers/Content/ItemController';
 import AttachmentList from '@/components/content/AttachmentList.vue';
+import type { H5pEffectiveSettings } from '@/components/content/H5pPlayer.vue';
+import H5pStudioEditor from '@/components/content/H5pStudioEditor.vue';
+import type {
+    StudioPayload,
+    StudioType,
+} from '@/components/content/H5pStudioEditor.vue';
 import RichEditor from '@/components/content/RichEditor.vue';
 import InputError from '@/components/InputError.vue';
 import DestinationPicker from '@/components/new/DestinationPicker.vue';
@@ -29,6 +35,8 @@ const props = defineProps<{
     folderId: number | null;
     topicId: number | null;
     topics: Topic[];
+    h5pDefaults?: H5pEffectiveSettings | null;
+    h5pStudio?: { type: StudioType; data: Record<string, unknown> } | null;
     item: {
         id: number;
         title: string;
@@ -66,6 +74,17 @@ const typeLabel = {
     file: 'File',
 }[props.type];
 
+const resumeLocked = computed(
+    () =>
+        props.h5pDefaults?.resume_mode === 'always' ||
+        props.h5pDefaults?.resume_mode === 'never',
+);
+
+const h5pSource = ref<'studio' | 'upload'>(
+    props.mode === 'edit' && !props.h5pStudio ? 'upload' : 'studio',
+);
+const studioPayload = ref<StudioPayload | null>(null);
+
 const form = useForm({
     type: props.mode === 'create' ? props.type : undefined,
     title: props.item?.title ?? '',
@@ -78,6 +97,20 @@ const form = useForm({
         (props.type === 'assignment' || props.type === 'h5p' ? '100' : ''),
     topic_id: props.space.kind === 'course' ? props.topicId : undefined,
     h5p_file: null as File | null,
+    h5p_studio: '' as string,
+    h5p_settings: {
+        scoring_mode: props.h5pDefaults?.scoring_mode ?? 'best',
+        max_attempts:
+            props.h5pDefaults?.max_attempts !== null &&
+            props.h5pDefaults?.max_attempts !== undefined
+                ? String(props.h5pDefaults.max_attempts)
+                : '',
+        resume_enabled: props.h5pDefaults?.resume_enabled ?? true,
+        allow_download: props.h5pDefaults?.allow_download ?? true,
+        show_copyright: props.h5pDefaults?.show_copyright ?? true,
+        show_attempts: props.h5pDefaults?.show_attempts ?? true,
+        show_learner_report: props.h5pDefaults?.show_learner_report ?? true,
+    },
     files: [] as File[],
     links: [] as string[],
     remove_attachments: [] as number[],
@@ -113,6 +146,37 @@ function addLink(): void {
     }
 }
 
+function normalizedH5pSettings(
+    raw: typeof form.h5p_settings,
+): Record<string, unknown> | undefined {
+    if (props.type !== 'h5p') {
+        return undefined;
+    }
+
+    return {
+        scoring_mode: raw.scoring_mode,
+        max_attempts:
+            raw.max_attempts.trim() === '' ? null : Number(raw.max_attempts),
+        resume_enabled: raw.resume_enabled,
+        allow_download: raw.allow_download,
+        show_copyright: raw.show_copyright,
+        show_attempts: raw.show_attempts,
+        show_learner_report: raw.show_learner_report,
+    };
+}
+
+function serializedStudioPayload(): string | undefined {
+    if (
+        props.type !== 'h5p' ||
+        h5pSource.value !== 'studio' ||
+        !studioPayload.value
+    ) {
+        return undefined;
+    }
+
+    return JSON.stringify(studioPayload.value);
+}
+
 function submit(publish: boolean): void {
     form.publish = publish;
 
@@ -122,6 +186,12 @@ function submit(publish: boolean): void {
 
         form.transform((data) => ({
             ...data,
+            h5p_file:
+                props.type === 'h5p' && h5pSource.value === 'upload'
+                    ? data.h5p_file
+                    : undefined,
+            h5p_studio: serializedStudioPayload(),
+            h5p_settings: normalizedH5pSettings(data.h5p_settings),
             folder_id: inCourse ? undefined : (target.folder?.id ?? null),
             topic_id: inCourse ? (target.topic?.id ?? null) : undefined,
             scheduled_at:
@@ -135,6 +205,12 @@ function submit(publish: boolean): void {
     } else if (props.item) {
         form.transform((data) => ({
             ...data,
+            h5p_file:
+                props.type === 'h5p' && h5pSource.value === 'upload'
+                    ? data.h5p_file
+                    : undefined,
+            h5p_studio: serializedStudioPayload(),
+            h5p_settings: normalizedH5pSettings(data.h5p_settings),
             scheduled_at:
                 isCourse.value && !publish
                     ? data.scheduled_at || null
@@ -204,35 +280,79 @@ function submit(publish: boolean): void {
         </div>
 
         <template v-else>
-            <div
-                v-if="type === 'h5p'"
-                class="grid gap-2 rounded-xl border bg-muted/30 p-4"
-            >
-                <Label for="h5p_file">Paket H5P (.h5p)</Label>
-                <p v-if="item?.h5pName" class="text-xs text-muted-foreground">
-                    Paket terpasang:
-                    <span class="font-medium text-foreground">{{
-                        item.h5pName
-                    }}</span>
-                    <template v-if="item.h5pLibrary">
-                        ({{ item.h5pLibrary }})
-                    </template>
-                    — pilih berkas baru jika ingin mengganti.
-                </p>
-                <Input
-                    id="h5p_file"
-                    type="file"
-                    accept=".h5p,.zip"
-                    :required="mode === 'create'"
-                    data-test="h5p-file"
-                    @change="setH5pFile"
-                />
-                <p class="text-xs text-muted-foreground">
-                    Unggah file <code>.h5p</code> hasil ekspor dari Lumi Desktop
-                    atau H5P. Skor siswa dari aktivitas H5P akan otomatis masuk
-                    ke Tab Nilai bila poin maksimal diisi.
-                </p>
-                <InputError :message="form.errors.h5p_file" />
+            <div v-if="type === 'h5p'" class="grid gap-3">
+                <div class="grid grid-cols-2 gap-2">
+                    <button
+                        type="button"
+                        class="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-b-4 px-4 py-2.5 text-xs font-extrabold transition-all active:translate-y-0.5 active:border-b-2"
+                        :class="
+                            h5pSource === 'studio'
+                                ? 'border-emerald-600 bg-emerald-500 text-white'
+                                : 'border-border bg-background text-muted-foreground hover:bg-muted/40'
+                        "
+                        data-test="h5p-source-studio"
+                        @click="h5pSource = 'studio'"
+                    >
+                        <Sparkles class="size-4" />
+                        Buat di Studio H5P
+                    </button>
+                    <button
+                        type="button"
+                        class="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-b-4 px-4 py-2.5 text-xs font-extrabold transition-all active:translate-y-0.5 active:border-b-2"
+                        :class="
+                            h5pSource === 'upload'
+                                ? 'border-sky-600 bg-sky-500 text-white'
+                                : 'border-border bg-background text-muted-foreground hover:bg-muted/40'
+                        "
+                        data-test="h5p-source-upload"
+                        @click="h5pSource = 'upload'"
+                    >
+                        <Upload class="size-4" />
+                        Unggah File .h5p
+                    </button>
+                </div>
+
+                <div v-if="h5pSource === 'studio'" class="grid gap-2">
+                    <H5pStudioEditor
+                        :initial="h5pStudio ?? null"
+                        @change="(payload) => (studioPayload = payload)"
+                    />
+                    <InputError :message="form.errors.h5p_studio" />
+                </div>
+
+                <div
+                    v-else
+                    class="grid gap-2 rounded-2xl border-2 border-b-4 border-sky-200 bg-sky-50/40 p-4 dark:border-sky-900 dark:bg-sky-950/20"
+                >
+                    <Label for="h5p_file">Paket H5P (.h5p)</Label>
+                    <p
+                        v-if="item?.h5pName"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Paket terpasang:
+                        <span class="font-medium text-foreground">{{
+                            item.h5pName
+                        }}</span>
+                        <template v-if="item.h5pLibrary">
+                            ({{ item.h5pLibrary }})
+                        </template>
+                        — pilih berkas baru jika ingin mengganti.
+                    </p>
+                    <Input
+                        id="h5p_file"
+                        type="file"
+                        accept=".h5p,.zip"
+                        :required="mode === 'create' && h5pSource === 'upload'"
+                        data-test="h5p-file"
+                        @change="setH5pFile"
+                    />
+                    <p class="text-xs text-muted-foreground">
+                        Unggah file <code>.h5p</code> hasil ekspor dari Lumi
+                        Desktop atau H5P. Skor siswa dari aktivitas H5P akan
+                        otomatis masuk ke Tab Nilai bila poin maksimal diisi.
+                    </p>
+                    <InputError :message="form.errors.h5p_file" />
+                </div>
             </div>
 
             <div class="grid gap-2">
@@ -279,6 +399,127 @@ function submit(publish: boolean): void {
                         max="1000"
                     />
                     <InputError :message="form.errors.max_points" />
+                </div>
+            </div>
+
+            <div
+                v-if="type === 'h5p'"
+                class="grid gap-4 rounded-2xl border-2 border-b-4 border-violet-200 bg-violet-50/40 p-4 dark:border-violet-900 dark:bg-violet-950/20"
+                data-test="h5p-settings-panel"
+            >
+                <div>
+                    <p class="text-sm font-extrabold text-foreground">
+                        Pengaturan Aktivitas H5P
+                    </p>
+                    <p class="text-xs text-muted-foreground">
+                        Atur aturan penilaian, batas percobaan, Content Resume,
+                        dan tampilan player khusus untuk aktivitas ini.
+                    </p>
+                </div>
+
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="grid gap-1.5">
+                        <Label for="h5p_scoring_mode">Aturan Nilai</Label>
+                        <select
+                            id="h5p_scoring_mode"
+                            v-model="form.h5p_settings.scoring_mode"
+                            class="h-9 rounded-xl border-2 border-input bg-background px-3 text-sm font-semibold"
+                            data-test="h5p-scoring-mode"
+                        >
+                            <option value="best">
+                                Skor Terbaik (Best Attempt)
+                            </option>
+                            <option value="first">
+                                Percobaan Pertama (First Attempt)
+                            </option>
+                            <option value="last">
+                                Percobaan Terakhir (Last Attempt)
+                            </option>
+                            <option value="none">
+                                Mode Latihan (Tidak masuk Buku Nilai)
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="grid gap-1.5">
+                        <Label for="h5p_max_attempts"
+                            >Batas Percobaan (opsional)</Label
+                        >
+                        <Input
+                            id="h5p_max_attempts"
+                            v-model="form.h5p_settings.max_attempts"
+                            type="number"
+                            min="1"
+                            max="100"
+                            placeholder="Kosongkan untuk tanpa batas"
+                            data-test="h5p-max-attempts"
+                        />
+                    </div>
+                </div>
+
+                <div class="grid gap-2 sm:grid-cols-2">
+                    <label
+                        class="flex items-center gap-2 rounded-xl border bg-background px-3 py-2 text-xs font-semibold"
+                        :class="resumeLocked ? 'opacity-60' : 'cursor-pointer'"
+                    >
+                        <input
+                            v-model="form.h5p_settings.resume_enabled"
+                            type="checkbox"
+                            :disabled="resumeLocked"
+                            class="size-4 accent-emerald-500"
+                        />
+                        <span>
+                            Simpan progres otomatis (Content Resume)
+                            <template v-if="resumeLocked">
+                                — dikunci admin
+                            </template>
+                        </span>
+                    </label>
+
+                    <label
+                        class="flex cursor-pointer items-center gap-2 rounded-xl border bg-background px-3 py-2 text-xs font-semibold"
+                    >
+                        <input
+                            v-model="form.h5p_settings.allow_download"
+                            type="checkbox"
+                            class="size-4 accent-emerald-500"
+                        />
+                        Izinkan unduh paket .h5p (Reuse)
+                    </label>
+
+                    <label
+                        class="flex cursor-pointer items-center gap-2 rounded-xl border bg-background px-3 py-2 text-xs font-semibold"
+                    >
+                        <input
+                            v-model="form.h5p_settings.show_copyright"
+                            type="checkbox"
+                            class="size-4 accent-emerald-500"
+                        />
+                        Tampilkan informasi Hak Cipta
+                    </label>
+
+                    <label
+                        class="flex cursor-pointer items-center gap-2 rounded-xl border bg-background px-3 py-2 text-xs font-semibold"
+                    >
+                        <input
+                            v-model="form.h5p_settings.show_attempts"
+                            type="checkbox"
+                            class="size-4 accent-emerald-500"
+                        />
+                        Tampilkan penghitung percobaan
+                    </label>
+
+                    <label
+                        class="flex cursor-pointer items-center gap-2 rounded-xl border bg-background px-3 py-2 text-xs font-semibold sm:col-span-2"
+                    >
+                        <input
+                            v-model="form.h5p_settings.show_learner_report"
+                            type="checkbox"
+                            class="size-4 accent-emerald-500"
+                        />
+                        Tampilkan Riwayat Percobaan Saya (Learner Report) untuk
+                        siswa
+                    </label>
                 </div>
             </div>
 

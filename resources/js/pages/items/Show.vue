@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ExternalLink, Pencil, Send, Trash2, Users } from '@lucide/vue';
+import {
+    BarChart3,
+    ExternalLink,
+    Pencil,
+    Send,
+    Trash2,
+    Users,
+} from '@lucide/vue';
 import { computed } from 'vue';
 import ItemController from '@/actions/App/Http/Controllers/Content/ItemController';
 import CommentController from '@/actions/App/Http/Controllers/Courses/CommentController';
@@ -117,6 +124,15 @@ function destroy(): void {
                         }}/{{ submissionStats.students }})
                     </Link>
                 </Button>
+                <Link
+                    v-if="h5p?.reportUrl"
+                    :href="h5p.reportUrl"
+                    class="inline-flex items-center gap-1.5 rounded-xl border-2 border-b-4 border-emerald-600 bg-emerald-500 px-3 py-1 text-xs font-extrabold text-white transition-all hover:bg-emerald-400 active:translate-y-0.5 active:border-b-2"
+                    data-test="h5p-report-link"
+                >
+                    <BarChart3 class="size-3.5" />
+                    Laporan H5P
+                </Link>
                 <Button as-child size="sm" variant="outline">
                     <Link :href="ItemController.edit.url(item.id)"
                         ><Pencil /> Ubah</Link

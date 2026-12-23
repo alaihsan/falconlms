@@ -118,6 +118,14 @@ class Item extends Model
     }
 
     /**
+     * @return HasMany<H5pAttempt, $this>
+     */
+    public function h5pAttempts(): HasMany
+    {
+        return $this->hasMany(H5pAttempt::class);
+    }
+
+    /**
      * @return MorphMany<Comment, $this>
      */
     public function comments(): MorphMany

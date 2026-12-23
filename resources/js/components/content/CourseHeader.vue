@@ -1,37 +1,52 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Archive, ArchiveRestore, Copy, RefreshCw } from '@lucide/vue';
+import { computed } from 'vue';
 import { toast } from 'vue-sonner';
 import CourseController from '@/actions/App/Http/Controllers/Courses/CourseController';
 import { Button } from '@/components/ui/button';
-import { classwork, grades, members, show } from '@/routes/courses';
+import { classwork, grades, live, members, show } from '@/routes/courses';
 import type { CourseHeader } from '@/types';
 
 const props = defineProps<{ course: CourseHeader }>();
 const page = usePage();
 
-const tabs = [
-    {
-        label: 'Forum',
-        href: show(props.course.id),
-        component: 'courses/Stream',
-    },
-    {
-        label: 'Tugas Kelas',
-        href: classwork(props.course.id),
-        component: 'courses/Classwork',
-    },
-    {
-        label: 'Anggota',
-        href: members(props.course.id),
-        component: 'courses/Members',
-    },
-    {
-        label: 'Nilai',
-        href: grades(props.course.id),
-        component: 'courses/Grades',
-    },
-];
+const tabs = computed(() => {
+    const base = [
+        {
+            label: 'Forum',
+            href: show(props.course.id),
+            component: 'courses/Stream',
+        },
+        {
+            label: 'Tugas Kelas',
+            href: classwork(props.course.id),
+            component: 'courses/Classwork',
+        },
+        {
+            label: 'Anggota',
+            href: members(props.course.id),
+            component: 'courses/Members',
+        },
+        {
+            label: 'Nilai',
+            href: grades(props.course.id),
+            component: 'courses/Grades',
+        },
+    ];
+
+    const addons = (page.props.addons as string[] | undefined) ?? [];
+
+    if (addons.includes('h5p')) {
+        base.push({
+            label: 'Live H5P',
+            href: live(props.course.id),
+            component: 'courses/H5pLive',
+        });
+    }
+
+    return base;
+});
 
 async function copyCode(): Promise<void> {
     try {

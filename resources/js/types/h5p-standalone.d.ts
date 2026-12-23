@@ -10,6 +10,7 @@ declare module 'h5p-standalone' {
         export?: boolean;
         icon?: boolean;
         embed?: boolean;
+        contentUserData?: Array<{ state: string }>;
     }
 
     export class H5P {

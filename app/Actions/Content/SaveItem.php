@@ -3,9 +3,12 @@
 namespace App\Actions\Content;
 
 use App\Addons\H5p\H5pExtractor;
+use App\Addons\H5p\H5pSettings;
+use App\Addons\H5p\H5pStudioBuilder;
 use App\Enums\ItemType;
 use App\Models\Folder;
 use App\Models\H5pPackage;
+use App\Models\H5pUserState;
 use App\Models\Item;
 use App\Models\Space;
 use App\Models\Topic;
@@ -17,13 +20,14 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Creates and updates materials, assignments, H5P packages and links from the editor.
  *
  * $data is the validated request (see SaveItemRequest): title, body, url,
- * due_at, max_points, publish, scheduled_at, h5p_file, files, links,
- * remove_attachments and also_save_to_library.
+ * due_at, max_points, publish, scheduled_at, h5p_file, h5p_studio, files,
+ * links, remove_attachments and also_save_to_library.
  */
 class SaveItem
 {
@@ -34,8 +38,8 @@ class SaveItem
      */
     public function create(Space $space, User $user, ItemType $type, array $data, ?Folder $folder, ?Topic $topic): Item
     {
-        $h5pMeta = $type === ItemType::H5p && isset($data['h5p_file']) && $data['h5p_file'] instanceof UploadedFile
-            ? H5pExtractor::extract($data['h5p_file'])
+        $h5pMeta = $type === ItemType::H5p
+            ? $this->resolveH5pPackage($data, $user)
             : null;
 
         $item = DB::transaction(function () use ($space, $user, $type, $data, $folder, $topic, $h5pMeta) {
@@ -59,13 +63,13 @@ class SaveItem
             ])->save();
 
             if ($h5pMeta !== null) {
-                $this->saveH5pPackage($item, $h5pMeta);
+                $this->saveH5pPackage($item, $h5pMeta, $this->extractH5pSettings($data));
             }
 
             $this->attach($item, $data, $user);
 
             if ($space->isCourse() && ! empty($data['also_save_to_library'])) {
-                $this->copyItem->handle($item->load('attachments'), Space::personalLibraryFor($user), null, null, $user, true);
+                $this->copyItem->handle($item->load(['attachments', 'h5pPackage']), Space::personalLibraryFor($user), null, null, $user, true);
             }
 
             return $item;
@@ -85,8 +89,8 @@ class SaveItem
     {
         $space = $item->space;
         $wasPublished = $item->isPublished();
-        $h5pMeta = $item->isH5p() && isset($data['h5p_file']) && $data['h5p_file'] instanceof UploadedFile
-            ? H5pExtractor::extract($data['h5p_file'])
+        $h5pMeta = $item->isH5p()
+            ? $this->resolveH5pPackage($data, $user)
             : null;
 
         DB::transaction(function () use ($item, $space, $user, $data, $topic, $h5pMeta) {
@@ -111,9 +115,16 @@ class SaveItem
 
             $item->save();
 
+            $newSettings = $this->extractH5pSettings($data);
+
             if ($h5pMeta !== null) {
+                $existingSettings = $item->h5pPackage?->settings;
                 $item->h5pPackage?->delete();
-                $this->saveH5pPackage($item, $h5pMeta);
+                // Replacing a package invalidates saved Content Resume states (same as H5P.com).
+                H5pUserState::query()->where('item_id', $item->id)->delete();
+                $this->saveH5pPackage($item, $h5pMeta, $newSettings ?? (is_array($existingSettings) ? $existingSettings : null));
+            } elseif ($item->isH5p() && $newSettings !== null && $item->h5pPackage !== null) {
+                $item->h5pPackage->forceFill(['settings' => $newSettings])->save();
             }
 
             if (! empty($data['remove_attachments']) && is_array($data['remove_attachments'])) {
@@ -160,14 +171,70 @@ class SaveItem
     }
 
     /**
-     * @param  array{main_library: string, title: string|null, storage_dir: string, original_name: string, size: int, metadata: array<string, mixed>}  $meta
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>|null
      */
-    private function saveH5pPackage(Item $item, array $meta): void
+    private function extractH5pSettings(array $data): ?array
+    {
+        if (! isset($data['h5p_settings']) || ! is_array($data['h5p_settings'])) {
+            return null;
+        }
+
+        $raw = $data['h5p_settings'];
+
+        return [
+            'scoring_mode' => isset($raw['scoring_mode']) && is_string($raw['scoring_mode']) && in_array($raw['scoring_mode'], H5pSettings::SCORING_MODES, true)
+                ? $raw['scoring_mode']
+                : H5pSettings::global()['scoring_mode'],
+            'max_attempts' => isset($raw['max_attempts']) && is_numeric($raw['max_attempts']) && (int) $raw['max_attempts'] > 0
+                ? (int) $raw['max_attempts']
+                : null,
+            'resume_enabled' => (bool) ($raw['resume_enabled'] ?? true),
+            'allow_download' => (bool) ($raw['allow_download'] ?? true),
+            'show_copyright' => (bool) ($raw['show_copyright'] ?? true),
+            'show_attempts' => (bool) ($raw['show_attempts'] ?? true),
+            'show_learner_report' => (bool) ($raw['show_learner_report'] ?? true),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{main_library: string, title: string|null, storage_dir: string, archive_path: string, original_name: string, size: int, metadata: array<string, mixed>}|null
+     */
+    private function resolveH5pPackage(array $data, User $user): ?array
+    {
+        if (isset($data['h5p_file']) && $data['h5p_file'] instanceof UploadedFile) {
+            return H5pExtractor::extract($data['h5p_file']);
+        }
+
+        if (isset($data['h5p_studio']) && is_string($data['h5p_studio']) && trim($data['h5p_studio']) !== '') {
+            $decoded = json_decode($data['h5p_studio'], true);
+
+            if (! is_array($decoded)) {
+                throw ValidationException::withMessages([
+                    'h5p_studio' => 'Format data Studio H5P tidak valid.',
+                ]);
+            }
+
+            $title = isset($data['title']) && is_scalar($data['title']) ? (string) $data['title'] : 'Aktivitas H5P';
+
+            return H5pStudioBuilder::build($title, $decoded, $user);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array{main_library: string, title: string|null, storage_dir: string, archive_path: string, original_name: string, size: int, metadata: array<string, mixed>}  $meta
+     * @param  array<string, mixed>|null  $settings
+     */
+    private function saveH5pPackage(Item $item, array $meta, ?array $settings = null): void
     {
         $package = new H5pPackage;
         $package->forceFill([
             'item_id' => $item->id,
             ...$meta,
+            'settings' => $settings,
         ])->save();
     }
 

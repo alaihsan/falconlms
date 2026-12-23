@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Content;
 use App\Actions\Content\SaveItem;
 use App\Addons\AddonManager;
 use App\Addons\H5p\H5pAddon;
+use App\Addons\H5p\H5pSettings;
 use App\Enums\ItemType;
 use App\Enums\SubmissionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Content\SaveItemRequest;
 use App\Models\Folder;
+use App\Models\H5pAttempt;
 use App\Models\Item;
 use App\Models\Space;
 use App\Models\Submission;
@@ -61,6 +63,7 @@ class ItemController extends Controller
             'topicId' => $topic?->id,
             'topics' => $this->topics($space),
             'item' => null,
+            'h5pDefaults' => $data['type'] === ItemType::H5p->value ? H5pSettings::effective(null) : null,
             'context' => CreationContext::forPlace($space, $request->user(), $folder, $topic)->toArray(),
             'cancelUrl' => $space->isCourse()
                 ? route('courses.classwork', $space)
@@ -128,7 +131,10 @@ class ItemController extends Controller
         if ($item->isH5p()) {
             $installed = app(AddonManager::class)->isInstalled(H5pAddon::ID);
             $package = $item->h5pPackage;
+            $effective = H5pSettings::effective($package);
             $studentScore = null;
+            $learnerAttempts = [];
+            $attemptCount = 0;
 
             if ($space->isCourse() && ! $canManage) {
                 $existing = Submission::query()
@@ -136,7 +142,31 @@ class ItemController extends Controller
                     ->where('student_id', $user->id)
                     ->first();
                 $studentScore = $existing?->score !== null ? (float) $existing->score : null;
+
+                $attempts = H5pAttempt::query()
+                    ->where('item_id', $item->id)
+                    ->where('student_id', $user->id)
+                    ->orderByDesc('attempt_number')
+                    ->get();
+
+                $attemptCount = $attempts->count();
+
+                if ($effective['show_learner_report']) {
+                    $learnerAttempts = $attempts->map(fn (H5pAttempt $attempt) => [
+                        'id' => $attempt->id,
+                        'number' => $attempt->attempt_number,
+                        'rawScore' => (float) $attempt->raw_score,
+                        'maxScore' => (float) $attempt->max_score,
+                        'scaledScore' => (float) $attempt->scaled_score,
+                        'durationSeconds' => $attempt->duration_seconds,
+                        'completedAt' => $attempt->completed_at?->toIso8601String() ?? $attempt->created_at?->toIso8601String(),
+                    ])->values()->all();
+                }
             }
+
+            $meta = is_array($package?->metadata) ? $package->metadata : [];
+            $isStudio = ! empty($meta['studio']) && isset($meta['studio_type'], $meta['studio_data']) && is_string($meta['studio_type']) && is_array($meta['studio_data']);
+            $studentAuthored = ! empty($meta['student_authored']);
 
             $props['h5p'] = [
                 'installed' => $installed,
@@ -144,8 +174,29 @@ class ItemController extends Controller
                 'mainLibrary' => $package?->main_library,
                 'originalName' => $package?->original_name,
                 'baseUrl' => $installed && $package !== null ? url("/h5p/{$item->id}/berkas") : null,
-                'xapiUrl' => $installed && $space->isCourse() && ! $canManage ? route('h5p.xapi', $item) : null,
+                'xapiUrl' => $installed && $space->isCourse() && ! $canManage && ! $studentAuthored ? route('h5p.xapi', $item) : null,
+                'stateUrl' => $installed && $effective['resume_enabled'] ? route('h5p.state.get', $item) : null,
+                'downloadUrl' => $installed && $package?->archive_path !== null && ($effective['allow_download'] || $canManage)
+                    ? route('h5p.download', $item)
+                    : null,
+                'reportUrl' => $installed && $canManage && $space->isCourse() && ! $studentAuthored
+                    ? route('h5p.reports.index', $item)
+                    : null,
                 'score' => $studentScore,
+                'attemptCount' => $attemptCount,
+                'learnerAttempts' => $learnerAttempts,
+                'settings' => $effective,
+                'studentAuthored' => $studentAuthored,
+                'copyright' => [
+                    'license' => isset($meta['license']) && is_string($meta['license']) ? $meta['license'] : null,
+                    'authors' => isset($meta['authors']) && is_array($meta['authors']) ? $meta['authors'] : [],
+                ],
+                'studio' => $isStudio
+                    ? [
+                        'type' => $meta['studio_type'],
+                        'data' => $meta['studio_data'],
+                    ]
+                    : null,
             ];
         }
 
@@ -178,6 +229,10 @@ class ItemController extends Controller
 
         $space = $item->space;
         $item->load(['attachments', 'h5pPackage']);
+        $meta = is_array($item->h5pPackage?->metadata) ? $item->h5pPackage->metadata : [];
+        $h5pStudio = ! empty($meta['studio']) && isset($meta['studio_type'], $meta['studio_data']) && is_string($meta['studio_type']) && is_array($meta['studio_data'])
+            ? ['type' => $meta['studio_type'], 'data' => $meta['studio_data']]
+            : null;
 
         return Inertia::render('items/Edit', [
             'mode' => 'edit',
@@ -186,6 +241,8 @@ class ItemController extends Controller
             'folderId' => $item->folder_id,
             'topicId' => $item->topic_id,
             'topics' => $this->topics($space),
+            'h5pDefaults' => $item->isH5p() ? H5pSettings::effective($item->h5pPackage) : null,
+            'h5pStudio' => $h5pStudio,
             'item' => [
                 'id' => $item->id,
                 'title' => $item->title,
@@ -210,7 +267,11 @@ class ItemController extends Controller
         Gate::authorize('update', $item);
 
         $data = $request->validated();
-        StorageQuota::ensureRoomFor($request->user(), $data['files'] ?? []);
+        $uploads = array_values(array_filter([
+            ...($data['files'] ?? []),
+            $data['h5p_file'] ?? null,
+        ]));
+        StorageQuota::ensureRoomFor($request->user(), $uploads);
         $topic = isset($data['topic_id']) ? Topic::query()->findOrFail((int) $data['topic_id']) : null;
         $saveItem->update($item, $request->user(), $data, $topic);
 
