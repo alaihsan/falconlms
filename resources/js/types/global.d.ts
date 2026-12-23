@@ -25,6 +25,7 @@ declare module '@inertiajs/core' {
                 courses: { id: number; name: string }[];
                 unreadNotifications: number;
             } | null;
+            addons: string[];
             uploads: { maxBytes: number; maxFiles: number };
             sidebarOpen: boolean;
             breadcrumbs?: BreadcrumbItem[];

@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Megaphone, Trash2 } from '@lucide/vue';
+import CommentController from '@/actions/App/Http/Controllers/Courses/CommentController';
 import PostController from '@/actions/App/Http/Controllers/Courses/PostController';
+import CommentThread from '@/components/content/CommentThread.vue';
 import CourseHeader from '@/components/content/CourseHeader.vue';
 import ItemIcon from '@/components/content/ItemIcon.vue';
 import { useNewActions } from '@/composables/useNewActions';
 import { formatDateTime } from '@/lib/format';
 import { show as itemShow } from '@/routes/items';
 import type {
+    CommentItem,
     CourseHeader as Course,
     CreationContext,
     ItemSummary,
@@ -22,6 +25,7 @@ type FeedEntry =
           author: string | null;
           date: string;
           canDelete: boolean;
+          comments: CommentItem[];
       }
     | {
           kind: 'item';
@@ -122,6 +126,13 @@ function deletePost(id: number): void {
                         </button>
                     </div>
                     <p class="text-sm whitespace-pre-line">{{ entry.body }}</p>
+                    <CommentThread
+                        compact
+                        :comments="entry.comments"
+                        :post-url="CommentController.storeForPost.url(entry.id)"
+                        title="Komentar kelas"
+                        placeholder="Tulis balasan di forum..."
+                    />
                 </article>
                 <Link
                     v-else

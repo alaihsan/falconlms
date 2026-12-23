@@ -6,6 +6,7 @@ export type NewMenuItem =
     | 'upload_folder'
     | 'material'
     | 'assignment'
+    | 'h5p'
     | 'link'
     | 'topic'
     | 'from_library'
@@ -46,7 +47,7 @@ export type DestinationOptions = {
     courses: { space: SpaceRef; topics: { id: number; name: string }[] }[];
 };
 
-export type ItemType = 'material' | 'assignment' | 'file' | 'link';
+export type ItemType = 'material' | 'assignment' | 'h5p' | 'file' | 'link';
 
 export type AttachmentPreview = 'image' | 'video' | 'audio' | 'pdf' | null;
 
@@ -66,6 +67,7 @@ export type ItemSummary = {
     topicId: number | null;
     folderId: number | null;
     isPublished: boolean;
+    isScheduled: boolean;
     publishedAt: string | null;
     createdAt: string | null;
     dueAt: string | null;
@@ -82,6 +84,8 @@ export type CourseSummary = {
     name: string;
     section: string | null;
     subject: string | null;
+    isArchived: boolean;
+    archivedAt: string | null;
 };
 
 export type CourseHeader = CourseSummary & {
@@ -90,3 +94,70 @@ export type CourseHeader = CourseSummary & {
 };
 
 export type SubmissionStatus = 'assigned' | 'draft' | 'turned_in' | 'returned';
+
+export type GradeCategory =
+    | 'assignment'
+    | 'exam'
+    | 'midterm'
+    | 'final_exam'
+    | 'practice'
+    | 'other';
+
+export type GradeCategoryOption = {
+    value: GradeCategory;
+    label: string;
+};
+
+export type GradeColumn = {
+    key: string;
+    kind: 'assignment' | 'column';
+    id: number;
+    title: string;
+    category: GradeCategory;
+    categoryLabel: string;
+    maxPoints: number;
+    date: string | null;
+    isPublished: boolean;
+    topic: string | null;
+    unreturnedCount: number;
+    average: number | null;
+};
+
+export type GradeCell = {
+    score: number | null;
+    status: SubmissionStatus | null;
+    isLate: boolean;
+    note: string | null;
+    returned: boolean;
+};
+
+export type GradeStudentRow = {
+    id: number;
+    name: string;
+    username: string;
+    cells: Record<string, GradeCell>;
+    average: number | null;
+    gradedCount: number;
+};
+
+export type StudentGradeItem = {
+    key: string;
+    kind: 'assignment' | 'column';
+    id: number;
+    title: string;
+    categoryLabel: string;
+    maxPoints: number;
+    date: string | null;
+    status: SubmissionStatus | null;
+    score: number | null;
+    note: string | null;
+};
+
+export type CommentItem = {
+    id: number;
+    body: string;
+    author: string | null;
+    authorRole: string | null;
+    date: string | null;
+    canDelete: boolean;
+};

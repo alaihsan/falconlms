@@ -35,9 +35,13 @@ const props = defineProps<{
         body: string | null;
         url: string | null;
         dueAt: string | null;
+        scheduledAt?: string | null;
         maxPoints: number | null;
         isPublished: boolean;
+        isScheduled?: boolean;
         attachments: Attachment[];
+        h5pName?: string | null;
+        h5pLibrary?: string | null;
     } | null;
     cancelUrl: string;
 }>();
@@ -57,6 +61,7 @@ const isTeacher = usePage().props.auth.user?.role === 'teacher';
 const typeLabel = {
     material: 'Materi',
     assignment: 'Tugas',
+    h5p: 'Konten H5P',
     link: 'Tautan',
     file: 'File',
 }[props.type];
@@ -67,10 +72,12 @@ const form = useForm({
     body: props.item?.body ?? '',
     url: props.item?.url ?? '',
     due_at: props.item?.dueAt ?? '',
+    scheduled_at: props.item?.scheduledAt ?? '',
     max_points:
         props.item?.maxPoints?.toString() ??
-        (props.type === 'assignment' ? '100' : ''),
+        (props.type === 'assignment' || props.type === 'h5p' ? '100' : ''),
     topic_id: props.space.kind === 'course' ? props.topicId : undefined,
+    h5p_file: null as File | null,
     files: [] as File[],
     links: [] as string[],
     remove_attachments: [] as number[],
@@ -85,6 +92,11 @@ const existing = computed(() =>
 );
 const newLink = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
+
+function setH5pFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    form.h5p_file = input.files?.[0] ?? null;
+}
 
 function addFiles(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -112,15 +124,25 @@ function submit(publish: boolean): void {
             ...data,
             folder_id: inCourse ? undefined : (target.folder?.id ?? null),
             topic_id: inCourse ? (target.topic?.id ?? null) : undefined,
+            scheduled_at:
+                inCourse && !publish && data.scheduled_at
+                    ? data.scheduled_at
+                    : undefined,
             also_save_to_library: inCourse && data.also_save_to_library,
         })).post(ItemController.store.url(target.space.id), {
             forceFormData: true,
         });
     } else if (props.item) {
-        form.transform((data) => ({ ...data, _method: 'put' })).post(
-            ItemController.update.url(props.item.id),
-            { forceFormData: true },
-        );
+        form.transform((data) => ({
+            ...data,
+            scheduled_at:
+                isCourse.value && !publish
+                    ? data.scheduled_at || null
+                    : undefined,
+            _method: 'put',
+        })).post(ItemController.update.url(props.item.id), {
+            forceFormData: true,
+        });
     }
 }
 </script>
@@ -182,20 +204,62 @@ function submit(publish: boolean): void {
         </div>
 
         <template v-else>
+            <div
+                v-if="type === 'h5p'"
+                class="grid gap-2 rounded-xl border bg-muted/30 p-4"
+            >
+                <Label for="h5p_file">Paket H5P (.h5p)</Label>
+                <p v-if="item?.h5pName" class="text-xs text-muted-foreground">
+                    Paket terpasang:
+                    <span class="font-medium text-foreground">{{
+                        item.h5pName
+                    }}</span>
+                    <template v-if="item.h5pLibrary">
+                        ({{ item.h5pLibrary }})
+                    </template>
+                    — pilih berkas baru jika ingin mengganti.
+                </p>
+                <Input
+                    id="h5p_file"
+                    type="file"
+                    accept=".h5p,.zip"
+                    :required="mode === 'create'"
+                    data-test="h5p-file"
+                    @change="setH5pFile"
+                />
+                <p class="text-xs text-muted-foreground">
+                    Unggah file <code>.h5p</code> hasil ekspor dari Lumi Desktop
+                    atau H5P. Skor siswa dari aktivitas H5P akan otomatis masuk
+                    ke Tab Nilai bila poin maksimal diisi.
+                </p>
+                <InputError :message="form.errors.h5p_file" />
+            </div>
+
             <div class="grid gap-2">
                 <Label>{{
-                    type === 'assignment' ? 'Petunjuk' : 'Isi materi'
+                    type === 'assignment'
+                        ? 'Petunjuk'
+                        : type === 'h5p'
+                          ? 'Keterangan (opsional)'
+                          : 'Isi materi'
                 }}</Label>
                 <RichEditor
                     v-model="form.body"
                     :placeholder="
-                        type === 'assignment' ? 'Petunjuk' : 'Isi materi'
+                        type === 'assignment'
+                            ? 'Petunjuk'
+                            : type === 'h5p'
+                              ? 'Keterangan atau petunjuk pengerjaan H5P'
+                              : 'Isi materi'
                     "
                 />
                 <InputError :message="form.errors.body" />
             </div>
 
-            <div v-if="type === 'assignment'" class="grid gap-4 sm:grid-cols-2">
+            <div
+                v-if="type === 'assignment' || type === 'h5p'"
+                class="grid gap-4 sm:grid-cols-2"
+            >
                 <div class="grid gap-2">
                     <Label for="due_at">Tenggat</Label>
                     <Input
@@ -340,6 +404,36 @@ function submit(publish: boolean): void {
                 />
                 Simpan juga ke Pustaka Saya
             </label>
+            <div
+                v-if="isCourse && !item?.isPublished"
+                class="grid gap-1.5 rounded-xl border bg-muted/30 p-4"
+            >
+                <Label for="scheduled_at">Jadwal terbit (opsional)</Label>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Input
+                        id="scheduled_at"
+                        v-model="form.scheduled_at"
+                        type="datetime-local"
+                        class="max-w-xs"
+                        data-test="scheduled-at"
+                    />
+                    <Button
+                        v-if="form.scheduled_at"
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        @click="form.scheduled_at = ''"
+                    >
+                        Hapus jadwal
+                    </Button>
+                </div>
+                <p class="text-xs text-muted-foreground">
+                    Biarkan kosong untuk menyimpan sebagai draf atau langsung
+                    diposting. Konten terjadwal otomatis tampil ke siswa pada
+                    waktu tersebut.
+                </p>
+                <InputError :message="form.errors.scheduled_at" />
+            </div>
         </template>
 
         <div
@@ -356,7 +450,7 @@ function submit(publish: boolean): void {
                     data-test="save-draft"
                     @click="submit(false)"
                 >
-                    Simpan draf
+                    {{ form.scheduled_at ? 'Jadwalkan' : 'Simpan draf' }}
                 </Button>
                 <Button
                     type="button"
@@ -364,7 +458,7 @@ function submit(publish: boolean): void {
                     data-test="publish"
                     @click="submit(true)"
                 >
-                    <Spinner v-if="form.processing" /> Posting
+                    <Spinner v-if="form.processing" /> Posting sekarang
                 </Button>
             </template>
             <Button

@@ -26,18 +26,20 @@ class GradingController extends Controller
         $course = $item->space;
         abort_unless($item->isAssignment() && $course->isCourse(), 404);
 
-        $submissions = Submission::query()->with('attachments')->where('item_id', $item->id)->get()->keyBy('student_id');
+        $submissions = Submission::query()->with(['attachments', 'comments.author'])->where('item_id', $item->id)->get()->keyBy('student_id');
         $students = $course->users()->wherePivot('role', MemberRole::Student->value)->orderBy('name')->get(['users.id', 'users.name', 'users.username']);
+        /** @var User $viewer */
+        $viewer = $request->user();
 
         return Inertia::render('items/Submissions', [
             'item' => ['id' => $item->id, 'title' => $item->title, 'maxPoints' => $item->max_points, 'dueAt' => $item->due_at?->toIso8601String()],
-            'context' => CreationContext::forItem($item, $request->user())->toArray(),
+            'context' => CreationContext::forItem($item, $viewer)->toArray(),
             'breadcrumbs' => [
                 ['title' => $course->name, 'href' => route('courses.show', $course)],
                 ['title' => $item->title, 'href' => route('items.show', $item)],
                 ['title' => __('Student work'), 'href' => route('submissions.index', $item)],
             ],
-            'students' => $students->map(function (User $student) use ($submissions, $item) {
+            'students' => $students->map(function (User $student) use ($submissions, $item, $viewer) {
                 /** @var Submission|null $submission */
                 $submission = $submissions->get($student->id);
 
@@ -52,6 +54,9 @@ class GradingController extends Controller
                     'score' => $submission?->score !== null ? (float) $submission->score : null,
                     'feedback' => $submission?->feedback,
                     'attachments' => $submission ? $submission->attachments->map->toPayload()->values() : [],
+                    'privateComments' => $submission
+                        ? $submission->comments->map(fn ($comment) => $comment->toPayload($viewer, true))->values()
+                        : [],
                 ];
             })->values(),
         ]);

@@ -68,6 +68,14 @@ class Submission extends Model
         return $this->morphMany(Attachment::class, 'attachable')->orderBy('id');
     }
 
+    /**
+     * @return MorphMany<Comment, $this>
+     */
+    public function comments(): MorphMany
+    {
+        return $this->morphMany(Comment::class, 'commentable')->orderBy('created_at')->orderBy('id');
+    }
+
     public function isTurnedIn(): bool
     {
         return $this->status === SubmissionStatus::TurnedIn || $this->status === SubmissionStatus::Returned;

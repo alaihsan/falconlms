@@ -195,6 +195,7 @@ export function useNewActions() {
         switch (item) {
             case 'material':
             case 'assignment':
+            case 'h5p':
                 if (context?.space) {
                     router.visit(
                         ItemController.create.url(context.space.id, {

@@ -113,6 +113,14 @@ class Space extends Model
     }
 
     /**
+     * @return HasMany<GradeColumn, $this>
+     */
+    public function gradeColumns(): HasMany
+    {
+        return $this->hasMany(GradeColumn::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
      * @param  Builder<self>  $query
      */
     #[Scope]
@@ -129,6 +137,11 @@ class Space extends Model
     public function isLibrary(): bool
     {
         return $this->kind->isLibrary();
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
     }
 
     /**

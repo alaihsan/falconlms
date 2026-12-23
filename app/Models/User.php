@@ -90,4 +90,14 @@ class User extends Authenticatable
     {
         return $this->spaces()->where('kind', SpaceKind::Course)->whereNull('archived_at');
     }
+
+    /**
+     * Archived classes the user taught or attended.
+     *
+     * @return BelongsToMany<Space, $this>
+     */
+    public function archivedCourses(): BelongsToMany
+    {
+        return $this->spaces()->where('kind', SpaceKind::Course)->whereNotNull('archived_at');
+    }
 }

@@ -40,7 +40,7 @@ class CourseController extends Controller
         $user = $request->user();
         $canManage = $user->can('manage', $course);
 
-        $posts = Post::query()->with('author')->where('space_id', $course->id)->latest()->limit(30)->get()
+        $posts = Post::query()->with(['author', 'comments.author'])->where('space_id', $course->id)->latest()->limit(30)->get()
             ->map(fn (Post $post) => [
                 'kind' => 'post',
                 'id' => $post->id,
@@ -48,6 +48,7 @@ class CourseController extends Controller
                 'author' => $post->author?->name,
                 'date' => $post->created_at?->toIso8601String(),
                 'canDelete' => $canManage || $post->author_id === $user->id,
+                'comments' => $post->comments->map(fn ($comment) => $comment->toPayload($user, $canManage))->values(),
             ]);
 
         $items = Item::query()->with('creator')->where('space_id', $course->id)->published()->latest('published_at')->limit(30)->get()
@@ -94,6 +95,28 @@ class CourseController extends Controller
         Gate::authorize('manage', $course);
 
         $course->forceFill(['join_code' => Space::generateJoinCode()])->save();
+
+        return back();
+    }
+
+    public function archive(Space $course): RedirectResponse
+    {
+        Gate::authorize('manage', $course);
+
+        $course->forceFill(['archived_at' => now()])->save();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Class archived.')]);
+
+        return redirect()->route('home');
+    }
+
+    public function restore(Space $course): RedirectResponse
+    {
+        Gate::authorize('manage', $course);
+
+        $course->forceFill(['archived_at' => null])->save();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Class restored.')]);
 
         return back();
     }

@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Addons\AddonManager;
+use App\Addons\H5p\H5pAddon;
 use App\Enums\NewMenuItem;
 use App\Enums\Role;
 use App\Models\Folder;
@@ -39,6 +41,20 @@ final readonly class CreationContext
     ) {}
 
     /**
+     * @return list<NewMenuItem>
+     */
+    private static function libraryItems(): array
+    {
+        $items = self::LIBRARY_ITEMS;
+
+        if (app(AddonManager::class)->isInstalled(H5pAddon::ID)) {
+            $items[] = NewMenuItem::H5p;
+        }
+
+        return $items;
+    }
+
+    /**
      * Teachers save to the root of their library from the home page;
      * students can join a class; admins manage the school.
      */
@@ -46,7 +62,7 @@ final readonly class CreationContext
     {
         return match ($user->role) {
             Role::Teacher => new self(
-                [...self::LIBRARY_ITEMS, NewMenuItem::Course],
+                [...self::libraryItems(), NewMenuItem::Course],
                 Space::personalLibraryFor($user),
             ),
             Role::Admin => new self([NewMenuItem::Course, NewMenuItem::User, NewMenuItem::ImportUsers]),
@@ -58,7 +74,7 @@ final readonly class CreationContext
     public static function forLibrary(Space $library, ?Folder $folder, User $user): self
     {
         return $user->can('manage', $library)
-            ? new self(self::LIBRARY_ITEMS, $library, $folder)
+            ? new self(self::libraryItems(), $library, $folder)
             : self::forHome($user);
     }
 
@@ -66,7 +82,7 @@ final readonly class CreationContext
      * Users who cannot add content to the class (students) get what they
      * can do from home instead, such as joining another class.
      *
-     * @param  'stream'|'classwork'|'members'|'item'  $page
+     * @param  'stream'|'classwork'|'members'|'grades'|'item'  $page
      */
     public static function forCourse(Space $course, User $user, string $page, ?Topic $topic = null): self
     {
@@ -74,11 +90,14 @@ final readonly class CreationContext
             return self::forHome($user);
         }
 
+        $h5p = app(AddonManager::class)->isInstalled(H5pAddon::ID) ? [NewMenuItem::H5p] : [];
+
         $allowed = match ($page) {
-            'stream' => [NewMenuItem::Announcement, NewMenuItem::Material, NewMenuItem::Assignment],
-            'classwork' => [NewMenuItem::Material, NewMenuItem::Assignment, NewMenuItem::Topic, NewMenuItem::FromLibrary],
+            'stream' => [NewMenuItem::Announcement, NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p],
+            'classwork' => [NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, NewMenuItem::Topic, NewMenuItem::FromLibrary],
             'members' => [NewMenuItem::AddMembers],
-            'item' => [NewMenuItem::Material, NewMenuItem::Assignment],
+            'grades' => [NewMenuItem::Assignment, ...$h5p],
+            'item' => [NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p],
         };
 
         return new self(

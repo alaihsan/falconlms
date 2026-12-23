@@ -13,6 +13,7 @@ enum NewMenuItem: string
     case UploadFolder = 'upload_folder';
     case Material = 'material';
     case Assignment = 'assignment';
+    case H5p = 'h5p';
     case Link = 'link';
     case Topic = 'topic';
     case FromLibrary = 'from_library';

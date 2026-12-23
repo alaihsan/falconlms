@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Copy, RefreshCw } from '@lucide/vue';
+import { Archive, ArchiveRestore, Copy, RefreshCw } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import CourseController from '@/actions/App/Http/Controllers/Courses/CourseController';
-import { classwork, members, show } from '@/routes/courses';
+import { Button } from '@/components/ui/button';
+import { classwork, grades, members, show } from '@/routes/courses';
 import type { CourseHeader } from '@/types';
 
 const props = defineProps<{ course: CourseHeader }>();
@@ -25,6 +26,11 @@ const tabs = [
         href: members(props.course.id),
         component: 'courses/Members',
     },
+    {
+        label: 'Nilai',
+        href: grades(props.course.id),
+        component: 'courses/Grades',
+    },
 ];
 
 async function copyCode(): Promise<void> {
@@ -45,10 +51,50 @@ function regenerate(): void {
         );
     }
 }
+
+function archiveCourse(): void {
+    if (
+        confirm(
+            `Arsipkan kelas "${props.course.name}"? Kelas tidak akan tampil di daftar kelas aktif dan dapat dipulihkan kapan saja.`,
+        )
+    ) {
+        router.post(CourseController.archive.url(props.course.id));
+    }
+}
+
+function restoreCourse(): void {
+    router.post(
+        CourseController.restore.url(props.course.id),
+        {},
+        { preserveScroll: true },
+    );
+}
 </script>
 
 <template>
     <div class="border-b">
+        <div
+            v-if="course.isArchived"
+            class="flex flex-wrap items-center justify-between gap-2 bg-amber-50 px-6 py-2.5 text-sm text-amber-900 dark:bg-amber-950/50 dark:text-amber-200"
+            data-test="archived-banner"
+        >
+            <div class="flex items-center gap-2">
+                <Archive class="size-4 shrink-0" />
+                <span>Kelas ini sedang diarsipkan.</span>
+            </div>
+            <Button
+                v-if="course.canManage"
+                type="button"
+                size="sm"
+                variant="outline"
+                data-test="restore-course"
+                @click="restoreCourse"
+            >
+                <ArchiveRestore class="mr-1.5 size-4" />
+                Pulihkan kelas
+            </Button>
+        </div>
+
         <div
             class="flex flex-wrap items-end justify-between gap-4 px-6 pt-6 pb-3"
         >
@@ -67,31 +113,45 @@ function regenerate(): void {
                     }}
                 </p>
             </div>
-            <div
-                v-if="course.joinCode"
-                class="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-sm"
-                data-test="join-code"
-            >
-                <span class="text-muted-foreground">Kode kelas</span>
-                <span class="font-mono font-semibold tracking-wider">{{
-                    course.joinCode
-                }}</span>
-                <button
-                    type="button"
-                    class="rounded p-1 text-muted-foreground hover:bg-accent"
-                    aria-label="Salin kode kelas"
-                    @click="copyCode"
+            <div class="flex flex-wrap items-center gap-2">
+                <div
+                    v-if="course.joinCode && !course.isArchived"
+                    class="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-sm"
+                    data-test="join-code"
                 >
-                    <Copy class="size-3.5" />
-                </button>
-                <button
+                    <span class="text-muted-foreground">Kode kelas</span>
+                    <span class="font-mono font-semibold tracking-wider">{{
+                        course.joinCode
+                    }}</span>
+                    <button
+                        type="button"
+                        class="rounded p-1 text-muted-foreground hover:bg-accent"
+                        aria-label="Salin kode kelas"
+                        @click="copyCode"
+                    >
+                        <Copy class="size-3.5" />
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded p-1 text-muted-foreground hover:bg-accent"
+                        aria-label="Buat kode baru"
+                        @click="regenerate"
+                    >
+                        <RefreshCw class="size-3.5" />
+                    </button>
+                </div>
+
+                <Button
+                    v-if="course.canManage && !course.isArchived"
                     type="button"
-                    class="rounded p-1 text-muted-foreground hover:bg-accent"
-                    aria-label="Buat kode baru"
-                    @click="regenerate"
+                    variant="outline"
+                    size="sm"
+                    data-test="archive-course"
+                    @click="archiveCourse"
                 >
-                    <RefreshCw class="size-3.5" />
-                </button>
+                    <Archive class="mr-1.5 size-4" />
+                    Arsipkan
+                </Button>
             </div>
         </div>
         <nav class="flex gap-1 px-4">

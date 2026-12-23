@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Content;
 
+use App\Addons\AddonManager;
+use App\Addons\H5p\H5pAddon;
 use App\Enums\ItemType;
 use App\Models\Item;
 use App\Models\Space;
@@ -37,18 +39,30 @@ class SaveItemRequest extends FormRequest
     public function rules(): array
     {
         $space = $this->space();
+        $h5pEnabled = app(AddonManager::class)->isInstalled(H5pAddon::ID);
+
         $types = $space->isCourse()
             ? [ItemType::Material, ItemType::Assignment]
             : [ItemType::Material, ItemType::Assignment, ItemType::Link];
 
+        if ($h5pEnabled) {
+            $types[] = ItemType::H5p;
+        }
+
+        $isCreate = $this->route('item') === null;
+
         return [
-            'type' => [$this->route('item') ? 'prohibited' : 'required', Rule::enum(ItemType::class)->only($types)],
+            'type' => [$isCreate ? 'required' : 'prohibited', Rule::enum(ItemType::class)->only($types)],
             'title' => ['required', 'string', 'max:200'],
             'body' => ['nullable', 'string', 'max:200000'],
             'url' => ['nullable', 'required_if:type,link', 'url:http,https', 'max:2000'],
             'due_at' => ['nullable', 'date'],
             'max_points' => ['nullable', 'integer', 'min:0', 'max:1000'],
             'publish' => ['boolean'],
+            'scheduled_at' => $space->isCourse() ? ['nullable', 'date', 'after:now'] : ['prohibited'],
+            'h5p_file' => $h5pEnabled
+                ? [$isCreate ? 'required_if:type,h5p' : 'nullable', 'nullable', 'file', 'max:'.config('falcon.uploads.max_kilobytes'), 'extensions:h5p,zip']
+                : ['prohibited'],
             'files' => ['array', 'max:20'],
             'files.*' => Uploads::rules(),
             'links' => ['array', 'max:20'],

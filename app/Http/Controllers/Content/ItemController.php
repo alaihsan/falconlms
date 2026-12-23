@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Content;
 
 use App\Actions\Content\SaveItem;
+use App\Addons\AddonManager;
+use App\Addons\H5p\H5pAddon;
 use App\Enums\ItemType;
 use App\Enums\SubmissionStatus;
 use App\Http\Controllers\Controller;
@@ -26,16 +28,22 @@ use Inertia\Response;
 class ItemController extends Controller
 {
     /**
-     * The full-page editor for a new material, assignment or link.
+     * The full-page editor for a new material, assignment, H5P package or link.
      */
     public function create(Request $request, Space $space): Response
     {
         Gate::authorize('manage', $space);
 
+        $allowedTypes = $space->isCourse()
+            ? [ItemType::Material, ItemType::Assignment]
+            : [ItemType::Material, ItemType::Assignment, ItemType::Link];
+
+        if (app(AddonManager::class)->isInstalled(H5pAddon::ID)) {
+            $allowedTypes[] = ItemType::H5p;
+        }
+
         $data = $request->validate([
-            'type' => ['required', Rule::enum(ItemType::class)->only(
-                $space->isCourse() ? [ItemType::Material, ItemType::Assignment] : [ItemType::Material, ItemType::Assignment, ItemType::Link],
-            )],
+            'type' => ['required', Rule::enum(ItemType::class)->only($allowedTypes)],
             'folder' => $space->isCourse() ? ['prohibited'] : ['nullable', 'integer', Rule::exists('folders', 'id')->where('space_id', $space->id)->whereNull('deleted_at')],
             'topic' => $space->isCourse() ? ['nullable', 'integer', Rule::exists('topics', 'id')->where('space_id', $space->id)] : ['prohibited'],
         ]);
@@ -65,17 +73,25 @@ class ItemController extends Controller
         Gate::authorize('manage', $space);
 
         $data = $request->validated();
-        StorageQuota::ensureRoomFor($request->user(), $data['files'] ?? []);
+        $uploads = array_values(array_filter([
+            ...($data['files'] ?? []),
+            $data['h5p_file'] ?? null,
+        ]));
+        StorageQuota::ensureRoomFor($request->user(), $uploads);
         $folder = isset($data['folder_id']) ? Folder::query()->findOrFail((int) $data['folder_id']) : null;
         $topic = isset($data['topic_id']) ? Topic::query()->findOrFail((int) $data['topic_id']) : null;
         $item = $saveItem->create($space, $request->user(), ItemType::from($data['type']), $data, $folder, $topic);
         $place = Payload::place($space, $folder, $topic);
 
+        $message = match (true) {
+            $item->isPublished() || $space->isLibrary() => __('Saved to :place.', ['place' => $place]),
+            $item->isScheduled() => __('Scheduled in :place.', ['place' => $place]),
+            default => __('Saved as a draft in :place.', ['place' => $place]),
+        };
+
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => $item->isPublished() || $space->isLibrary()
-                ? __('Saved to :place.', ['place' => $place])
-                : __('Saved as a draft in :place.', ['place' => $place]),
+            'message' => $message,
         ]);
 
         return $this->redirectToContainer($item);
@@ -88,7 +104,7 @@ class ItemController extends Controller
         /** @var User $user */
         $user = $request->user();
         $space = $item->space;
-        $item->load(['attachments', 'creator', 'topic']);
+        $item->load(['attachments', 'creator', 'topic', 'comments.author', 'h5pPackage']);
         $canManage = $user->can('update', $item);
         $canSubmit = $user->can('submit', $item);
 
@@ -104,16 +120,46 @@ class ItemController extends Controller
             'breadcrumbs' => $this->breadcrumbs($item),
             'can' => ['update' => $canManage, 'submit' => $canSubmit],
             'context' => CreationContext::forItem($item, $user)->toArray(),
+            'comments' => $space->isCourse()
+                ? $item->comments->map(fn ($comment) => $comment->toPayload($user, $canManage))->values()
+                : [],
         ];
+
+        if ($item->isH5p()) {
+            $installed = app(AddonManager::class)->isInstalled(H5pAddon::ID);
+            $package = $item->h5pPackage;
+            $studentScore = null;
+
+            if ($space->isCourse() && ! $canManage) {
+                $existing = Submission::query()
+                    ->where('item_id', $item->id)
+                    ->where('student_id', $user->id)
+                    ->first();
+                $studentScore = $existing?->score !== null ? (float) $existing->score : null;
+            }
+
+            $props['h5p'] = [
+                'installed' => $installed,
+                'hasPackage' => $package !== null,
+                'mainLibrary' => $package?->main_library,
+                'originalName' => $package?->original_name,
+                'baseUrl' => $installed && $package !== null ? url("/h5p/{$item->id}/berkas") : null,
+                'xapiUrl' => $installed && $space->isCourse() && ! $canManage ? route('h5p.xapi', $item) : null,
+                'score' => $studentScore,
+            ];
+        }
 
         if ($canSubmit) {
             $submission = Submission::query()
-                ->with('attachments')
+                ->with(['attachments', 'comments.author'])
                 ->where('item_id', $item->id)
                 ->where('student_id', $user->id)
                 ->first();
 
             $props['submission'] = $submission ? $this->studentSubmission($submission, $item) : null;
+            $props['privateComments'] = $submission
+                ? $submission->comments->map(fn ($comment) => $comment->toPayload($user, false))->values()
+                : [];
         }
 
         if ($canManage && $item->isAssignment() && $space->isCourse()) {
@@ -131,7 +177,7 @@ class ItemController extends Controller
         Gate::authorize('update', $item);
 
         $space = $item->space;
-        $item->load('attachments');
+        $item->load(['attachments', 'h5pPackage']);
 
         return Inertia::render('items/Edit', [
             'mode' => 'edit',
@@ -146,9 +192,13 @@ class ItemController extends Controller
                 'body' => $item->body,
                 'url' => $item->url,
                 'dueAt' => $item->due_at?->format('Y-m-d\TH:i'),
+                'scheduledAt' => $item->isScheduled() ? $item->published_at?->format('Y-m-d\TH:i') : null,
                 'maxPoints' => $item->max_points,
                 'isPublished' => $item->isPublished(),
+                'isScheduled' => $item->isScheduled(),
                 'attachments' => $item->attachments->map->toPayload()->values(),
+                'h5pName' => $item->h5pPackage?->original_name,
+                'h5pLibrary' => $item->h5pPackage?->main_library,
             ],
             'cancelUrl' => route('items.show', $item),
             'context' => CreationContext::forItem($item, $request->user())->toArray(),

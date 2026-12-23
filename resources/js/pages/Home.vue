@@ -1,7 +1,16 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { GraduationCap, LogIn, Upload, UserPlus, Users } from '@lucide/vue';
-import { computed } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import {
+    Archive,
+    ArchiveRestore,
+    GraduationCap,
+    LogIn,
+    Upload,
+    UserPlus,
+    Users,
+} from '@lucide/vue';
+import { computed, ref } from 'vue';
+import CourseController from '@/actions/App/Http/Controllers/Courses/CourseController';
 import ItemIcon from '@/components/content/ItemIcon.vue';
 import { Button } from '@/components/ui/button';
 import { useNewActions } from '@/composables/useNewActions';
@@ -22,6 +31,9 @@ defineOptions({
 defineProps<{
     context: CreationContext;
     courses: (CourseSummary & { role: 'teacher' | 'student' | null })[];
+    archivedCourses?: (CourseSummary & {
+        role: 'teacher' | 'student' | null;
+    })[];
     recent?: ItemSummary[];
     stats?: { teachers: number; students: number; courses: number };
 }>();
@@ -29,6 +41,15 @@ defineProps<{
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const { run } = useNewActions();
+const showArchived = ref(false);
+
+function restoreCourse(courseId: number): void {
+    router.post(
+        CourseController.restore.url(courseId),
+        {},
+        { preserveScroll: true },
+    );
+}
 
 const banners = [
     'from-blue-600 to-blue-500',
@@ -80,8 +101,24 @@ const banners = [
 
         <!-- Classes -->
         <section class="grid gap-3">
-            <div class="flex items-center justify-between">
-                <h2 class="text-lg font-medium">Kelas</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-3">
+                    <h2 class="text-lg font-medium">Kelas</h2>
+                    <button
+                        v-if="(archivedCourses?.length ?? 0) > 0"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                        data-test="toggle-archived-courses"
+                        @click="showArchived = !showArchived"
+                    >
+                        <Archive class="size-3.5" />
+                        {{
+                            showArchived
+                                ? 'Sembunyikan arsip'
+                                : `Diarsipkan (${archivedCourses?.length})`
+                        }}
+                    </button>
+                </div>
                 <Button
                     v-if="user?.role === 'student'"
                     variant="outline"
@@ -144,6 +181,66 @@ const banners = [
                         >.
                     </template>
                 </p>
+            </div>
+
+            <!-- Archived classes -->
+            <div
+                v-if="showArchived && (archivedCourses?.length ?? 0) > 0"
+                class="mt-4 grid gap-3"
+                data-test="archived-courses-section"
+            >
+                <h3
+                    class="flex items-center gap-1.5 text-sm font-medium text-muted-foreground"
+                >
+                    <Archive class="size-4" />
+                    Kelas diarsipkan
+                </h3>
+                <div
+                    class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                >
+                    <div
+                        v-for="course in archivedCourses"
+                        :key="course.id"
+                        class="flex flex-col overflow-hidden rounded-2xl border opacity-85"
+                    >
+                        <Link
+                            :href="courseShow(course.id)"
+                            class="bg-muted p-4 hover:bg-muted/80"
+                        >
+                            <p class="truncate text-base font-medium">
+                                {{ course.name }}
+                            </p>
+                            <p class="truncate text-xs text-muted-foreground">
+                                {{
+                                    course.section ?? course.subject ?? '\u00a0'
+                                }}
+                            </p>
+                        </Link>
+                        <div
+                            class="flex items-center justify-between gap-2 px-4 py-2.5 text-xs text-muted-foreground"
+                        >
+                            <span>
+                                {{
+                                    course.role === 'teacher'
+                                        ? 'Anda mengajar'
+                                        : 'Anda siswa'
+                                }}
+                            </span>
+                            <button
+                                v-if="
+                                    course.role === 'teacher' ||
+                                    user?.role === 'admin'
+                                "
+                                type="button"
+                                class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                @click="restoreCourse(course.id)"
+                            >
+                                <ArchiveRestore class="size-3.5" />
+                                Pulihkan
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 

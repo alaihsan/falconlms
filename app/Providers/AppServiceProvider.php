@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Addons\AddonManager;
+use App\Addons\H5p\H5pAddon;
 use App\Models\Item;
+use App\Models\Post;
 use App\Models\Submission;
 use App\Models\User;
 use App\Support\Domains;
@@ -26,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(Installation::class);
+        $this->app->singleton(AddonManager::class, fn () => new AddonManager([
+            new H5pAddon,
+        ]));
     }
 
     /**
@@ -74,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap([
             'user' => User::class,
             'item' => Item::class,
+            'post' => Post::class,
             'submission' => Submission::class,
         ]);
 

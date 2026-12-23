@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -109,6 +110,22 @@ class Item extends Model
     }
 
     /**
+     * @return HasOne<H5pPackage, $this>
+     */
+    public function h5pPackage(): HasOne
+    {
+        return $this->hasOne(H5pPackage::class);
+    }
+
+    /**
+     * @return MorphMany<Comment, $this>
+     */
+    public function comments(): MorphMany
+    {
+        return $this->morphMany(Comment::class, 'commentable')->orderBy('created_at')->orderBy('id');
+    }
+
+    /**
      * @param  Builder<self>  $query
      */
     #[Scope]
@@ -117,13 +134,36 @@ class Item extends Model
         $query->whereNotNull('published_at')->where('published_at', '<=', now());
     }
 
+    /**
+     * Assignments and H5P items with a maximum point value automatically appear in the gradebook.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function gradable(Builder $query): void
+    {
+        $query->whereIn('type', [ItemType::Assignment, ItemType::H5p])
+            ->whereNotNull('max_points')
+            ->where('max_points', '>', 0);
+    }
+
     public function isPublished(): bool
     {
         return $this->published_at !== null && $this->published_at->lte(now());
     }
 
+    public function isScheduled(): bool
+    {
+        return $this->published_at !== null && $this->published_at->gt(now());
+    }
+
     public function isAssignment(): bool
     {
         return $this->type === ItemType::Assignment;
+    }
+
+    public function isH5p(): bool
+    {
+        return $this->type === ItemType::H5p;
     }
 }

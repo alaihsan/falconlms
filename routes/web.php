@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Addons\H5pController;
+use App\Http\Controllers\Admin\AddonController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserImportController;
@@ -9,9 +11,12 @@ use App\Http\Controllers\Content\DestinationController;
 use App\Http\Controllers\Content\FolderController;
 use App\Http\Controllers\Content\ItemController;
 use App\Http\Controllers\Content\LibraryController;
+use App\Http\Controllers\Content\TrashController;
 use App\Http\Controllers\Content\UploadController;
 use App\Http\Controllers\Courses\ClassworkController;
+use App\Http\Controllers\Courses\CommentController;
 use App\Http\Controllers\Courses\CourseController;
+use App\Http\Controllers\Courses\GradebookController;
 use App\Http\Controllers\Courses\JoinCourseController;
 use App\Http\Controllers\Courses\LibraryImportController;
 use App\Http\Controllers\Courses\MemberController;
@@ -20,9 +25,11 @@ use App\Http\Controllers\Courses\TopicController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Install\InstallController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Submissions\GradingController;
 use App\Http\Controllers\Submissions\SubmissionController;
 use App\Http\Controllers\TodoController;
+use App\Http\Middleware\EnsureAddonInstalled;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Models\Space;
 use App\Models\User;
@@ -47,7 +54,16 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(EnsurePasswordIsChanged::class)->group(function () {
         Route::get('/', HomeController::class)->name('home');
+        Route::get('cari', SearchController::class)->name('search');
         Route::get('todo', TodoController::class)->name('todo');
+
+        // Trash (Sampah)
+        Route::get('sampah', [TrashController::class, 'index'])->name('trash.index');
+        Route::post('sampah/konten/{item}/pulihkan', [TrashController::class, 'restoreItem'])->name('trash.items.restore');
+        Route::delete('sampah/konten/{item}', [TrashController::class, 'destroyItem'])->name('trash.items.destroy');
+        Route::post('sampah/folder/{folder}/pulihkan', [TrashController::class, 'restoreFolder'])->name('trash.folders.restore');
+        Route::delete('sampah/folder/{folder}', [TrashController::class, 'destroyFolder'])->name('trash.folders.destroy');
+        Route::delete('sampah', [TrashController::class, 'empty'])->name('trash.empty');
 
         // Library (Pustaka Saya)
         Route::get('pustaka/{folder?}', [LibraryController::class, 'show'])->name('library.show');
@@ -85,6 +101,8 @@ Route::middleware('auth')->group(function () {
         Route::get('kelas/{course}', [CourseController::class, 'show'])->name('courses.show');
         Route::patch('kelas/{course}', [CourseController::class, 'update'])->name('courses.update');
         Route::post('kelas/{course}/kode', [CourseController::class, 'regenerateCode'])->name('courses.code');
+        Route::post('kelas/{course}/arsipkan', [CourseController::class, 'archive'])->name('courses.archive');
+        Route::post('kelas/{course}/pulihkan', [CourseController::class, 'restore'])->name('courses.restore');
         Route::get('kelas/{course}/tugas-kelas', [ClassworkController::class, 'index'])->name('courses.classwork');
         Route::put('kelas/{course}/urutan', [ClassworkController::class, 'reorder'])->name('courses.reorder');
         Route::post('kelas/{course}/dari-pustaka', [LibraryImportController::class, 'store'])->name('courses.import');
@@ -93,9 +111,26 @@ Route::middleware('auth')->group(function () {
         Route::delete('topik/{topic}', [TopicController::class, 'destroy'])->name('topics.destroy');
         Route::post('kelas/{course}/pengumuman', [PostController::class, 'store'])->name('posts.store');
         Route::delete('pengumuman/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
+        Route::post('pengumuman/{post}/komentar', [CommentController::class, 'storeForPost'])->middleware('throttle:30,1')->name('comments.post.store');
+        Route::post('konten/{item}/komentar', [CommentController::class, 'storeForItem'])->middleware('throttle:30,1')->name('comments.item.store');
+        Route::post('konten/{item}/komentar-privat/{student}', [CommentController::class, 'storePrivate'])->middleware('throttle:30,1')->name('comments.private.store');
+        Route::delete('komentar/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
         Route::get('kelas/{course}/anggota', [MemberController::class, 'index'])->name('courses.members');
         Route::post('kelas/{course}/anggota', [MemberController::class, 'store'])->name('courses.members.store');
         Route::delete('kelas/{course}/anggota/{user}', [MemberController::class, 'destroy'])->name('courses.members.destroy');
+        Route::get('kelas/{course}/nilai', [GradebookController::class, 'index'])->name('courses.grades');
+        Route::post('kelas/{course}/nilai/kolom', [GradebookController::class, 'storeColumn'])->name('courses.grades.columns.store');
+        Route::patch('kelas/{course}/nilai/kolom/{column}', [GradebookController::class, 'updateColumn'])->name('courses.grades.columns.update');
+        Route::delete('kelas/{course}/nilai/kolom/{column}', [GradebookController::class, 'destroyColumn'])->name('courses.grades.columns.destroy');
+        Route::put('kelas/{course}/nilai/sel', [GradebookController::class, 'updateCell'])->name('courses.grades.cell');
+        Route::post('kelas/{course}/nilai/tugas/{item}/kembalikan', [GradebookController::class, 'returnAssignment'])->name('courses.grades.return-all');
+        Route::get('kelas/{course}/nilai/ekspor', [GradebookController::class, 'export'])->name('courses.grades.export');
+
+        // Add-on: H5P interactive content (only active when the h5p add-on is installed).
+        Route::middleware(EnsureAddonInstalled::class.':h5p')->prefix('h5p')->name('h5p.')->group(function () {
+            Route::get('{item}/berkas/{path}', [H5pController::class, 'asset'])->where('path', '.*')->name('asset');
+            Route::post('{item}/xapi', [H5pController::class, 'xapi'])->middleware('throttle:60,1')->name('xapi');
+        });
 
         // Notifications
         Route::get('notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
@@ -110,6 +145,9 @@ Route::middleware('auth')->group(function () {
             Route::post('pengguna/impor', [UserImportController::class, 'store'])->name('users.import.store');
             Route::patch('pengguna/{user}', [UserController::class, 'update'])->name('users.update');
             Route::post('pengguna/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+            Route::get('pengaya', [AddonController::class, 'index'])->name('addons.index');
+            Route::post('pengaya/{addon}/pasang', [AddonController::class, 'install'])->name('addons.install');
+            Route::delete('pengaya/{addon}', [AddonController::class, 'uninstall'])->name('addons.uninstall');
             Route::get('pengaturan', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::put('pengaturan', [SettingsController::class, 'update'])->name('settings.update');
             Route::get('pengaturan/periksa-domain', [SettingsController::class, 'check'])->middleware('throttle:20,1')->name('settings.check');
