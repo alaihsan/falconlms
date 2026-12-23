@@ -5,7 +5,14 @@ import { computed } from 'vue';
 import { toast } from 'vue-sonner';
 import CourseController from '@/actions/App/Http/Controllers/Courses/CourseController';
 import { Button } from '@/components/ui/button';
-import { classwork, grades, live, members, show } from '@/routes/courses';
+import {
+    attendance,
+    classwork,
+    grades,
+    live,
+    members,
+    show,
+} from '@/routes/courses';
 import type { CourseHeader } from '@/types';
 
 const props = defineProps<{ course: CourseHeader }>();
@@ -36,6 +43,14 @@ const tabs = computed(() => {
     ];
 
     const addons = (page.props.addons as string[] | undefined) ?? [];
+
+    if (addons.includes('attendance')) {
+        base.push({
+            label: 'Presensi',
+            href: attendance(props.course.id),
+            component: 'courses/Attendance',
+        });
+    }
 
     if (addons.includes('h5p')) {
         base.push({

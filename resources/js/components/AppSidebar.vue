@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     CalendarDays,
     CircleCheckBig,
+    ClipboardList,
     FolderOpen,
     House,
     Library,
@@ -34,6 +35,7 @@ import { edit as settings } from '@/routes/admin/settings';
 import { index as users } from '@/routes/admin/users';
 import { show as courseShow } from '@/routes/courses';
 import { show as library } from '@/routes/library';
+import { recap as studentRecap } from '@/routes/student';
 import { index as trash } from '@/routes/trash';
 import type { NavItem, Role } from '@/types';
 
@@ -55,6 +57,15 @@ const mainNavItems = computed<NavItem[]>(() => [
 ]);
 
 const secondaryNavItems = computed<NavItem[]>(() => [
+    ...(role.value === 'student'
+        ? [
+              {
+                  title: 'Rekap Aktivitas',
+                  href: studentRecap(),
+                  icon: ClipboardList,
+              },
+          ]
+        : []),
     ...(role.value !== 'admin'
         ? [{ title: 'To-do', href: todo(), icon: CircleCheckBig }]
         : []),
