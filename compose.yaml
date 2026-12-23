@@ -1,0 +1,142 @@
+# Falcon LMS on one PC or server. Start it with install.sh (Mac, Linux) or
+# install.bat (Windows), which create docker.env first. See docs/INSTALL-PC.md.
+name: falcon
+
+x-app: &app
+    image: falcon-lms:local
+    restart: unless-stopped
+    environment:
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_TIMEZONE: ${FALCON_TIMEZONE:-Asia/Jakarta}
+        LOG_LEVEL: warning
+        LOG_STACK: daily
+        DB_CONNECTION: pgsql
+        DB_HOST: db
+        DB_PORT: '5432'
+        DB_DATABASE: falcon
+        DB_USERNAME: falcon
+        DB_PASSWORD: ${FALCON_DB_PASSWORD:?Run install.sh or install.bat first, they create docker.env}
+        SESSION_DRIVER: redis
+        CACHE_STORE: redis
+        QUEUE_CONNECTION: redis
+        REDIS_HOST: redis
+        FALCON_DATABASE_MANAGED: 'true'
+        # Only the Cloudflare Tunnel container may say which visitor it forwards.
+        FALCON_TRUSTED_PROXIES: 172.31.250.10
+        FALCON_URL: ${FALCON_URL:-http://localhost}
+        # Docker Desktop (Windows, Mac) often shows every visitor with one address,
+        # so these are higher than on a server that sees each address.
+        FALCON_LOGIN_FAILURES_PER_MINUTE: ${FALCON_LOGIN_FAILURES_PER_MINUTE:-120}
+        FALCON_LOGIN_FAILURES_PER_HOUR: ${FALCON_LOGIN_FAILURES_PER_HOUR:-1000}
+    volumes:
+        - storage:/var/www/html/storage
+
+services:
+    web:
+        <<: *app
+        build: .
+        command: web
+        ports:
+            - '${FALCON_HTTP_PORT:-80}:8080'
+            - '${FALCON_HTTPS_PORT:-443}:8443'
+        volumes:
+            - storage:/var/www/html/storage
+            - caddy_data:/data
+            - caddy_config:/config
+        depends_on:
+            db:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8080/up']
+            interval: 10s
+            timeout: 5s
+            retries: 12
+            start_period: 30s
+
+    queue:
+        <<: *app
+        command: queue
+        depends_on:
+            web:
+                condition: service_healthy
+        healthcheck:
+            disable: true
+
+    db:
+        image: postgres:17-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: falcon
+            POSTGRES_DB: falcon
+            POSTGRES_PASSWORD: ${FALCON_DB_PASSWORD:?}
+        volumes:
+            - pgdata:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', 'falcon', '-d', 'falcon']
+            interval: 5s
+            timeout: 5s
+            retries: 20
+
+    redis:
+        image: redis:7-alpine
+        restart: unless-stopped
+        command: ['redis-server', '--appendonly', 'yes']
+        volumes:
+            - redisdata:/data
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 5s
+            retries: 20
+
+    backup:
+        image: postgres:17-alpine
+        restart: unless-stopped
+        entrypoint: ['/bin/sh', '/falcon/backup.sh']
+        environment:
+            PGHOST: db
+            PGUSER: falcon
+            PGDATABASE: falcon
+            PGPASSWORD: ${FALCON_DB_PASSWORD:?}
+            BACKUP_KEEP_DAYS: ${FALCON_BACKUP_KEEP_DAYS:-14}
+            TZ: ${FALCON_TIMEZONE:-Asia/Jakarta}
+        volumes:
+            - storage:/falcon-storage:ro
+            - ${FALCON_BACKUP_DIR:-./backups}:/backups
+            - ./docker/backup.sh:/falcon/backup.sh:ro
+        depends_on:
+            db:
+                condition: service_healthy
+
+    # Public access without a public IP address: put the token in docker.env.
+    tunnel:
+        image: cloudflare/cloudflared:latest
+        profiles: [tunnel]
+        restart: unless-stopped
+        command: tunnel --no-autoupdate run
+        environment:
+            TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+        networks:
+            default:
+                ipv4_address: 172.31.250.10
+        depends_on:
+            web:
+                condition: service_healthy
+
+networks:
+    default:
+        ipam:
+            config:
+                - subnet: 172.31.250.0/24
+                  # Automatic addresses stay clear of the tunnel's fixed one.
+                  ip_range: 172.31.250.128/25
+
+volumes:
+    storage:
+    pgdata:
+    redisdata:
+    caddy_data:
+    caddy_config:

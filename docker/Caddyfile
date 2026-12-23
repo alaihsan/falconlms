@@ -1,0 +1,45 @@
+# Web server inside the Falcon container. Domains are not listed here: they
+# are managed on the Settings page, and Caddy asks Falcon before it requests a
+# certificate for one.
+{
+	admin off
+	persist_config off
+	frankenphp {
+		# More PHP threads are started when requests pile up (exam time).
+		num_threads 16
+		max_threads auto
+	}
+	http_port 8080
+	https_port 8443
+	on_demand_tls {
+		ask http://127.0.0.1:8080/_falcon/tls-check
+	}
+}
+
+(falcon) {
+	root * /var/www/html/public
+	encode zstd gzip
+	request_body {
+		# A 100 MB file plus the rest of the form (see php.ini).
+		max_size 110MB
+	}
+	header -Server
+	@assets path /build/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@hidden path /.htaccess
+	respond @hidden 404
+	php_server
+}
+
+# Local network (and Cloudflare Tunnel): plain HTTP, any host name.
+http:// {
+	import falcon
+}
+
+# Configured domains: HTTPS with a certificate obtained on the first visit.
+https:// {
+	tls {
+		on_demand
+	}
+	import falcon
+}

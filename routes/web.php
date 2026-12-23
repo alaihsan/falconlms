@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserImportController;
 use App\Http\Controllers\AttachmentController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Courses\MemberController;
 use App\Http\Controllers\Courses\PostController;
 use App\Http\Controllers\Courses\TopicController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Install\InstallController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Submissions\GradingController;
 use App\Http\Controllers\Submissions\SubmissionController;
@@ -28,6 +30,14 @@ use Illuminate\Support\Facades\Route;
 
 // {course} only ever matches a class, never a library.
 Route::bind('course', fn (string $value) => Space::query()->courses()->findOrFail($value));
+
+// Only reachable until Falcon is set up (EnsureInstalled).
+Route::prefix('install')->name('install.')->group(function () {
+    Route::get('/', [InstallController::class, 'show'])->name('show');
+    Route::post('kode', [InstallController::class, 'verifyCode'])->middleware('throttle:10,1')->name('code');
+    Route::post('basis-data', [InstallController::class, 'testDatabase'])->middleware('throttle:20,1')->name('database');
+    Route::post('/', [InstallController::class, 'store'])->middleware('throttle:10,1')->name('store');
+});
 
 Route::middleware('auth')->group(function () {
     Route::get('ganti-password', [PasswordController::class, 'edit'])->name('user-password.edit');
@@ -100,6 +110,9 @@ Route::middleware('auth')->group(function () {
             Route::post('pengguna/impor', [UserImportController::class, 'store'])->name('users.import.store');
             Route::patch('pengguna/{user}', [UserController::class, 'update'])->name('users.update');
             Route::post('pengguna/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+            Route::get('pengaturan', [SettingsController::class, 'edit'])->name('settings.edit');
+            Route::put('pengaturan', [SettingsController::class, 'update'])->name('settings.update');
+            Route::get('pengaturan/periksa-domain', [SettingsController::class, 'check'])->middleware('throttle:20,1')->name('settings.check');
         });
     });
 });

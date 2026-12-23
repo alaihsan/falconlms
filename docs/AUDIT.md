@@ -42,6 +42,7 @@ kesederhanaan Classroom.
 | 15  | Penyimpanan & daya    | File materi di **SSD eksternal** karena SSD internal hanya 256 GB. **FileVault aktif**, karena ada UPS ([§3.7](#37-deployment-intranet))                                                                              |
 | 16  | CI                    | **Tanpa GitHub Actions dan Dependabot** supaya tidak ada biaya. Pengecekan dijalankan di komputer developer, dan `scripts/build-release.sh` menolak membuat paket jika ada yang gagal                                 |
 | 17  | Tombol + Baru         | Lebih besar, **ada di semua halaman**, tujuan mengikuti halaman, dan **selalu mengonfirmasi lokasi simpan** (bisa diubah ke folder Pustaka atau kelas/topik lain) sebelum menyimpan ([§3.3](#33-logika-tombol--baru)) |
+| 18  | Akses publik          | Mengubah keputusan 6: selain jaringan lokal, Falcon **bisa dibuka lewat domain utama dan domain kustom**, keduanya aktif bersamaan. Pemasangan di PC lewat installer ([INSTALL-PC.md](INSTALL-PC.md))                 |
 
 ---
 

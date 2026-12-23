@@ -6,6 +6,7 @@ import {
     FolderOpen,
     House,
     Library,
+    Settings,
     Trash2,
     Users,
 } from '@lucide/vue';
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { home, todo } from '@/routes';
+import { edit as settings } from '@/routes/admin/settings';
 import { index as users } from '@/routes/admin/users';
 import { show as courseShow } from '@/routes/courses';
 import { show as library } from '@/routes/library';
@@ -56,7 +58,10 @@ const secondaryNavItems = computed<NavItem[]>(() => [
     { title: 'Kalender', icon: CalendarDays },
     ...(isTeacher.value ? [{ title: 'Sampah', icon: Trash2 }] : []),
     ...(role.value === 'admin'
-        ? [{ title: 'Pengguna', href: users(), icon: Users }]
+        ? [
+              { title: 'Pengguna', href: users(), icon: Users },
+              { title: 'Pengaturan', href: settings(), icon: Settings },
+          ]
         : []),
 ]);
 

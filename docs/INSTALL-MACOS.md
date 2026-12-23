@@ -214,6 +214,8 @@ php artisan falcon:create-user admin "Administrator" --role=admin
 ```
 
 Perintah terakhir menampilkan **password sementara** untuk akun admin. Admin wajib menggantinya saat login pertama.
+(Halaman pemasangan `/install` tidak diperlukan di sini; setelah ada akun admin, halaman itu terkunci. Domain tambahan
+diatur di menu **Pengaturan**, dan `server_name` di Nginx beserta sertifikatnya perlu disesuaikan juga.)
 
 Pasang queue worker dan scheduler sebagai LaunchDaemon. **Keduanya wajib:** tanpa queue worker notifikasi tidak
 terkirim, tanpa scheduler backup harian tidak berjalan.

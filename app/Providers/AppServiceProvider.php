@@ -5,11 +5,16 @@ namespace App\Providers;
 use App\Models\Item;
 use App\Models\Submission;
 use App\Models\User;
+use App\Support\Domains;
+use App\Support\Installation;
+use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -20,7 +25,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(Installation::class);
     }
 
     /**
@@ -29,6 +34,33 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureInstallation();
+    }
+
+    /**
+     * Apply what was chosen in the installer and on the settings page.
+     */
+    protected function configureInstallation(): void
+    {
+        if ($proxies = config('falcon.trusted_proxies')) {
+            TrustProxies::at($proxies);
+        }
+
+        if (! app()->runningInConsole() && ! app(Installation::class)->isInstalled()) {
+            // The installer must work before there is a database.
+            config(['session.driver' => 'file', 'cache.default' => 'file', 'queue.default' => 'sync']);
+
+            return;
+        }
+
+        if ($name = Settings::get('school_name')) {
+            config(['app.name' => $name]);
+        }
+
+        // Links in queued jobs and commands use the primary domain.
+        if (app()->runningInConsole() && ($domain = Domains::primary())) {
+            URL::forceRootUrl((Domains::forcesHttps() ? 'https://' : 'http://').$domain);
+        }
     }
 
     /**

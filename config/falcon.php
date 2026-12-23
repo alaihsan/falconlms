@@ -4,6 +4,40 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Installation
+    |--------------------------------------------------------------------------
+    |
+    | A new server opens the web installer at /install. Leave "installed"
+    | empty to detect it (lock file, or an existing administrator).
+    |
+    */
+
+    'installed' => env('FALCON_INSTALLED'),
+
+    'install' => [
+        'directory' => env('FALCON_INSTALL_DIRECTORY', storage_path('app')),
+        // True when the database is set up for you (Docker), so the installer skips that step.
+        'database_managed' => (bool) env('FALCON_DATABASE_MANAGED', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Addresses
+    |--------------------------------------------------------------------------
+    |
+    | Domains are managed in the browser (Settings). Trusted proxies are only
+    | needed behind a reverse proxy or a Cloudflare Tunnel: list its exact IP
+    | address, never a whole network that students' computers are in.
+    |
+    */
+
+    'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('FALCON_TRUSTED_PROXIES'))))),
+
+    // Extra host names accepted besides the configured domains and local addresses.
+    'trusted_hosts' => array_values(array_filter(array_map('trim', explode(',', strtolower((string) env('FALCON_TRUSTED_HOSTS')))))),
+
+    /*
+    |--------------------------------------------------------------------------
     | Uploads
     |--------------------------------------------------------------------------
     |

@@ -42,3 +42,7 @@ yarn-error.log
 /opencode.json
 /opencode.jsonc
 /releases
+
+# Docker installation: secrets and backups stay on the server
+/docker.env
+/backups

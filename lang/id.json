@@ -54,5 +54,16 @@
     "Your work was returned with a score of :score.": "Tugas Anda dikembalikan dengan nilai :score.",
     "Your work was returned.": "Tugas Anda dikembalikan.",
     "The server is almost out of storage space. Tell the administrator.": "Ruang penyimpanan server hampir penuh. Beri tahu admin.",
-    "Your storage limit of :limit MB is full. Delete files you no longer need.": "Batas penyimpanan Anda (:limit MB) sudah penuh. Hapus berkas yang tidak diperlukan lagi."
+    "Your storage limit of :limit MB is full. Delete files you no longer need.": "Batas penyimpanan Anda (:limit MB) sudah penuh. Hapus berkas yang tidak diperlukan lagi.",
+    "Enter a domain name such as lms.sekolah.sch.id.": "Masukkan nama domain, misalnya lms.sekolah.sch.id.",
+    "This address is not registered for this server.": "Alamat ini tidak terdaftar di server ini.",
+    "Cannot connect to the database: :reason": "Tidak bisa terhubung ke basis data: :reason",
+    "The installation is already running.": "Pemasangan sedang berjalan.",
+    "This database already has an administrator. Falcon is installed.": "Basis data ini sudah punya admin. Falcon sudah terpasang.",
+    "That setup code is not correct.": "Kode pemasangan tidak cocok.",
+    "The database connection works.": "Koneksi basis data berhasil.",
+    "The server does not meet the requirements.": "Server belum memenuhi syarat.",
+    ":path is writable": ":path bisa ditulis",
+    "Settings": "Pengaturan",
+    "You are using :host right now. Keep it in the list, or change the settings from a local address.": "Anda sedang membuka lewat :host. Biarkan tetap ada di daftar, atau ubah pengaturan dari alamat lokal."
 }

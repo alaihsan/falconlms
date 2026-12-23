@@ -10,8 +10,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
 /*
- * What must hold once Falcon is reachable from the internet. Each test came
- * from a finding in docs/SECURITY-AUDIT.md.
+ * What must hold once Falcon is reachable from the internet.
  */
 
 function logInThroughTheForm(User $user): void

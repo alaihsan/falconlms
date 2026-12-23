@@ -1,10 +1,11 @@
 # Falcon LMS
 
-LMS untuk intranet sekolah dengan tampilan seperti **Google Drive** dan kelas yang diatur seperti **Google Classroom**.
+LMS sekolah (di jaringan lokal, bisa juga dibuka lewat domain) dengan tampilan seperti **Google Drive** dan kelas yang diatur seperti **Google Classroom**.
 Pusatnya tombol besar **+ Baru** yang paham posisi halaman: dari Beranda, materi masuk ke Pustaka; dari dalam kelas,
 materi masuk ke kelas itu.
 
 - Rancangan lengkap, temuan audit, dan roadmap: [docs/AUDIT.md](docs/AUDIT.md)
+- Pasang di PC Windows, Mac, atau Linux dengan installer: [docs/INSTALL-PC.md](docs/INSTALL-PC.md)
 - Instalasi di server sekolah (Mac mini): [docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md)
 
 ## Status
@@ -29,6 +30,12 @@ materi masuk ke kelas itu.
 
 **Berikutnya, Fase 2:** kuis dengan mode ujian PTS/PAS, rubrik, tab Nilai, kalender, Pustaka Sekolah, Sampah, dan
 pencarian.
+
+## Pasang dengan installer
+
+Butuh Docker Desktop. Klik dua kali `install.bat` (Windows) atau jalankan `sh install.sh` (Mac, Linux), lalu selesaikan
+di browser. Alamat jaringan lokal selalu aktif; domain utama dan domain kustom bisa ditambahkan. Lihat
+[docs/INSTALL-PC.md](docs/INSTALL-PC.md).
 
 ## Kebutuhan
 
