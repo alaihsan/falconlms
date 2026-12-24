@@ -39,7 +39,7 @@ test('admins can install and uninstall add-ons, controlling availability across 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/Addons')
-            ->has('addons', 2)
+            ->has('addons', 3)
             ->where('addons.0.id', H5pAddon::ID)
             ->where('addons.0.installed', false),
         );

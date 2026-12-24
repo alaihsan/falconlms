@@ -16,10 +16,12 @@ import CommentThread from '@/components/content/CommentThread.vue';
 import H5pPlayer from '@/components/content/H5pPlayer.vue';
 import type { H5pConfig } from '@/components/content/H5pPlayer.vue';
 import ItemIcon from '@/components/content/ItemIcon.vue';
+import KolibriCard from '@/components/content/KolibriCard.vue';
 import SubmissionPanel from '@/components/content/SubmissionPanel.vue';
 import type { StudentSubmission } from '@/components/content/SubmissionPanel.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime, isPast } from '@/lib/format';
+import type { KolibriCardData } from '@/lib/kolibri';
 import { index as submissionsIndex } from '@/routes/submissions';
 import type { Attachment, CommentItem, ItemSummary, SpaceRef } from '@/types';
 
@@ -38,6 +40,7 @@ const props = defineProps<{
     comments?: CommentItem[];
     privateComments?: CommentItem[];
     h5p?: H5pConfig;
+    kolibri?: KolibriCardData | null;
 }>();
 
 const page = usePage();
@@ -163,6 +166,8 @@ function destroy(): void {
                 :h5p="h5p"
                 :max-points="item.maxPoints"
             />
+
+            <KolibriCard v-if="kolibri" :resource="kolibri" />
 
             <!-- Sanitized on the server by App\Support\RichText. -->
             <div v-if="item.body" class="prose-falcon" v-html="item.body" />

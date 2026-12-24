@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Addons\AddonManager;
 use App\Addons\Attendance\AttendanceAddon;
 use App\Addons\H5p\H5pAddon;
+use App\Addons\Kolibri\KolibriAddon;
 use App\Models\Item;
 use App\Models\Post;
 use App\Models\Submission;
@@ -33,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(AddonManager::class, fn () => new AddonManager([
             new H5pAddon,
             new AttendanceAddon,
+            new KolibriAddon,
         ]));
     }
 

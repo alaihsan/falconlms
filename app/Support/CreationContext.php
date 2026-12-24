@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Addons\AddonManager;
 use App\Addons\H5p\H5pAddon;
+use App\Addons\Kolibri\KolibriSettings;
 use App\Enums\NewMenuItem;
 use App\Enums\Role;
 use App\Models\Folder;
@@ -51,7 +52,15 @@ final readonly class CreationContext
             $items[] = NewMenuItem::H5p;
         }
 
-        return $items;
+        return [...$items, ...self::kolibri()];
+    }
+
+    /**
+     * @return list<NewMenuItem>
+     */
+    private static function kolibri(): array
+    {
+        return KolibriSettings::isReady() ? [NewMenuItem::FromKolibri] : [];
     }
 
     /**
@@ -93,11 +102,11 @@ final readonly class CreationContext
         $h5p = app(AddonManager::class)->isInstalled(H5pAddon::ID) ? [NewMenuItem::H5p] : [];
 
         $allowed = match ($page) {
-            'stream' => [NewMenuItem::Announcement, NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p],
-            'classwork' => [NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, NewMenuItem::Topic, NewMenuItem::FromLibrary],
+            'stream' => [NewMenuItem::Announcement, NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, ...self::kolibri()],
+            'classwork' => [NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, NewMenuItem::Topic, NewMenuItem::FromLibrary, ...self::kolibri()],
             'members' => [NewMenuItem::AddMembers],
             'grades' => [NewMenuItem::Assignment, ...$h5p],
-            'item' => [NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p],
+            'item' => [NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, ...self::kolibri()],
         };
 
         return new self(

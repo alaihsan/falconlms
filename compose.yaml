@@ -31,6 +31,9 @@ x-app: &app
         FALCON_LOGIN_FAILURES_PER_HOUR: ${FALCON_LOGIN_FAILURES_PER_HOUR:-1000}
     volumes:
         - storage:/var/www/html/storage
+    extra_hosts:
+        # Reach a Kolibri server that runs on this same computer.
+        - 'host.docker.internal:host-gateway'
 
 services:
     web:

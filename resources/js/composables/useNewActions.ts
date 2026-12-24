@@ -21,6 +21,7 @@ export type NewDialog =
     | 'announcement'
     | 'add_members'
     | 'from_library'
+    | 'from_kolibri'
     | 'user';
 
 // Shared by every "+ Baru" button and by NewActions, which renders the dialogs.

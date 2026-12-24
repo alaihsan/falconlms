@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 class CopyItem
 {
     /**
-     * Copy an item (with its files and H5P package) into another space.
+     * Copy an item (with its files, H5P package and Kolibri content) into another space.
      *
      * Copies are independent: editing or deleting one never changes the
      * other. `source_item_id` remembers where the copy came from. A loose
@@ -57,6 +57,10 @@ class CopyItem
 
         if ($source->isH5p() && $source->h5pPackage !== null) {
             $this->copyH5pPackage($source->h5pPackage, $copy);
+        }
+
+        if ($source->kolibriResource !== null) {
+            $source->kolibriResource->replicate(['item_id'])->forceFill(['item_id' => $copy->id])->save();
         }
 
         return $copy;

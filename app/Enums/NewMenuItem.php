@@ -17,6 +17,7 @@ enum NewMenuItem: string
     case Link = 'link';
     case Topic = 'topic';
     case FromLibrary = 'from_library';
+    case FromKolibri = 'from_kolibri';
     case Announcement = 'announcement';
     case AddMembers = 'add_members';
     case Course = 'course';

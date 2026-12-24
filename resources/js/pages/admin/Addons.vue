@@ -4,6 +4,7 @@ import { Check, Download, Puzzle, Settings, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 import AddonController from '@/actions/App/Http/Controllers/Admin/AddonController';
 import H5pSettingsController from '@/actions/App/Http/Controllers/Admin/H5pSettingsController';
+import KolibriSettingsController from '@/actions/App/Http/Controllers/Admin/KolibriSettingsController';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/format';
@@ -57,6 +58,12 @@ function uninstall(addon: AddonItem): void {
         },
     });
 }
+
+// Add-ons with their own settings page.
+const settingsUrls: Record<string, string> = {
+    h5p: H5pSettingsController.edit.url(),
+    kolibri: KolibriSettingsController.edit.url(),
+};
 </script>
 
 <template>
@@ -115,10 +122,10 @@ function uninstall(addon: AddonItem): void {
 
                     <div class="flex shrink-0 flex-wrap items-center gap-2">
                         <Link
-                            v-if="addon.installed && addon.id === 'h5p'"
-                            :href="H5pSettingsController.edit.url()"
+                            v-if="addon.installed && settingsUrls[addon.id]"
+                            :href="settingsUrls[addon.id]"
                             class="inline-flex items-center gap-1.5 rounded-xl border-2 border-b-4 border-sky-600 bg-sky-500 px-3 py-1.5 text-xs font-extrabold text-white transition-all hover:bg-sky-400 active:translate-y-0.5 active:border-b-2"
-                            data-test="h5p-settings-link"
+                            :data-test="`${addon.id}-settings-link`"
                         >
                             <Settings class="size-3.5" />
                             Pengaturan

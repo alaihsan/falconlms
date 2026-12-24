@@ -118,6 +118,14 @@ class Item extends Model
     }
 
     /**
+     * @return HasOne<KolibriResource, $this>
+     */
+    public function kolibriResource(): HasOne
+    {
+        return $this->hasOne(KolibriResource::class);
+    }
+
+    /**
      * @return HasMany<H5pAttempt, $this>
      */
     public function h5pAttempts(): HasMany

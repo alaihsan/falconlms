@@ -71,7 +71,7 @@ class SaveItem
             $this->attach($item, $data, $user);
 
             if ($space->isCourse() && ! empty($data['also_save_to_library'])) {
-                $this->copyItem->handle($item->load(['attachments', 'h5pPackage']), Space::personalLibraryFor($user), null, null, $user, true);
+                $this->copyItem->handle($item->load(['attachments', 'h5pPackage', 'kolibriResource']), Space::personalLibraryFor($user), null, null, $user, true);
             }
 
             return $item;

@@ -43,7 +43,7 @@ class ImportFromLibrary
                     ->pluck('id')
                     ->push($folder->id);
 
-                $items = Item::query()->with('attachments')->whereIn('folder_id', $subtree)->orderBy('id')->get();
+                $items = Item::query()->with(['attachments', 'h5pPackage', 'kolibriResource'])->whereIn('folder_id', $subtree)->orderBy('id')->get();
 
                 foreach ($items as $item) {
                     $this->copyItem->handle($item, $course, null, $folderTopic, $user, false);
@@ -51,7 +51,7 @@ class ImportFromLibrary
                 }
             }
 
-            $items = Item::query()->with('attachments')->where('space_id', $library->id)->whereIn('id', $itemIds)->get();
+            $items = Item::query()->with(['attachments', 'h5pPackage', 'kolibriResource'])->where('space_id', $library->id)->whereIn('id', $itemIds)->get();
 
             foreach ($items as $item) {
                 $this->copyItem->handle($item, $course, null, $topic, $user, false);
