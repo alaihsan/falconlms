@@ -16,6 +16,7 @@ import type {
 import H5pTypePicker from '@/components/content/H5pTypePicker.vue';
 import type { H5pType } from '@/components/content/H5pTypePicker.vue';
 import RichEditor from '@/components/content/RichEditor.vue';
+import DueDateHints from '@/components/content/DueDateHints.vue';
 import InputError from '@/components/InputError.vue';
 import DestinationPicker from '@/components/new/DestinationPicker.vue';
 import { Button } from '@/components/ui/button';
@@ -531,7 +532,7 @@ async function submit(publish: boolean): Promise<void> {
 
             <div
                 v-if="type === 'assignment' || type === 'h5p'"
-                class="grid gap-4 sm:grid-cols-2"
+                class="grid items-start gap-4 sm:grid-cols-2"
             >
                 <div class="grid gap-2">
                     <Label for="due_at">Tenggat</Label>
@@ -541,6 +542,18 @@ async function submit(publish: boolean): Promise<void> {
                         type="datetime-local"
                     />
                     <InputError :message="form.errors.due_at" />
+                    <DueDateHints
+                        v-if="
+                            (mode === 'create' ? destination.space : space)
+                                .kind === 'course'
+                        "
+                        :key="destination.space.id"
+                        v-model="form.due_at"
+                        :course-id="
+                            mode === 'create' ? destination.space.id : space.id
+                        "
+                        :item-id="item?.id"
+                    />
                 </div>
                 <div class="grid gap-2">
                     <Label for="max_points">Poin maksimal</Label>

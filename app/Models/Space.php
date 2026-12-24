@@ -121,6 +121,16 @@ class Space extends Model
     }
 
     /**
+     * The weekly lesson times.
+     *
+     * @return HasMany<CourseSchedule, $this>
+     */
+    public function schedules(): HasMany
+    {
+        return $this->hasMany(CourseSchedule::class)->orderBy('weekday')->orderBy('starts_at');
+    }
+
+    /**
      * @param  Builder<self>  $query
      */
     #[Scope]

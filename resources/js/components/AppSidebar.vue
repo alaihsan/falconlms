@@ -29,7 +29,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
-import { home, todo } from '@/routes';
+import { calendar, home, todo } from '@/routes';
 import { index as addons } from '@/routes/admin/addons';
 import { edit as settings } from '@/routes/admin/settings';
 import { index as users } from '@/routes/admin/users';
@@ -69,7 +69,7 @@ const secondaryNavItems = computed<NavItem[]>(() => [
     ...(role.value !== 'admin'
         ? [{ title: 'To-do', href: todo(), icon: CircleCheckBig }]
         : []),
-    { title: 'Kalender', icon: CalendarDays },
+    { title: 'Kalender', href: calendar(), icon: CalendarDays },
     ...(isTeacher.value || role.value === 'admin'
         ? [{ title: 'Sampah', href: trash(), icon: Trash2 }]
         : []),

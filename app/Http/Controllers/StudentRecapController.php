@@ -4,18 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Enums\ItemType;
 use App\Enums\MemberRole;
-use App\Enums\SubmissionStatus;
-use App\Models\H5pAttempt;
-use App\Models\Item;
+use App\Http\Controllers\Courses\RecapController;
 use App\Models\Post;
 use App\Models\Space;
-use App\Models\Submission;
 use App\Models\User;
+use App\Support\Pdf;
+use App\Support\TaskRecap;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -26,7 +27,7 @@ use Inertia\Response;
  */
 class StudentRecapController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, TaskRecap $recap): Response
     {
         /** @var User $user */
         $user = $request->user();
@@ -38,39 +39,7 @@ class StudentRecapController extends Controller
 
         $courseIds = $courses->pluck('id')->all();
 
-        // 1. Assignments & H5P items across all enrolled courses.
-        $items = Item::query()
-            ->with(['space:id,name', 'h5pPackage'])
-            ->whereIn('space_id', $courseIds)
-            ->whereIn('type', [ItemType::Assignment, ItemType::H5p])
-            ->published()
-            ->orderByDesc('published_at')
-            ->get()
-            ->filter(function (Item $item): bool {
-                // Exclude student-authored showcase H5P items from required tasks.
-                $meta = $item->h5pPackage?->metadata;
-
-                return ! (is_array($meta) && ! empty($meta['student_authored']));
-            })
-            ->values();
-
-        $itemIds = $items->pluck('id')->all();
-
-        $submissions = Submission::query()
-            ->where('student_id', $user->id)
-            ->whereIn('item_id', $itemIds)
-            ->get()
-            ->keyBy('item_id');
-
-        $h5pAttemptCounts = H5pAttempt::query()
-            ->select('item_id', DB::raw('count(*) as total'), DB::raw('max(scaled_score) as best_score'))
-            ->where('student_id', $user->id)
-            ->whereIn('item_id', $itemIds)
-            ->groupBy('item_id')
-            ->get()
-            ->keyBy('item_id');
-
-        // 2. Class announcements (Posts) across all enrolled courses.
+        // Class announcements (Posts) across all enrolled courses.
         $posts = Post::query()
             ->with(['space:id,name', 'author:id,name'])
             ->whereIn('space_id', $courseIds)
@@ -89,45 +58,25 @@ class StudentRecapController extends Controller
 
         $rows = [];
 
-        foreach ($items as $item) {
-            $submission = $submissions->get($item->id);
-            $attemptRow = $h5pAttemptCounts->get($item->id);
-            $isH5p = $item->type === ItemType::H5p;
-
-            if ($isH5p) {
-                $attemptCount = $attemptRow !== null ? (int) $attemptRow->getAttribute('total') : 0;
-                $bestScore = $attemptRow !== null && $attemptRow->getAttribute('best_score') !== null
-                    ? round((float) $attemptRow->getAttribute('best_score'), 1)
-                    : null;
-                $officialScore = $submission?->score !== null ? (float) $submission->score : $bestScore;
-                $done = $attemptCount > 0 || $officialScore !== null;
-            } else {
-                $done = $submission?->isTurnedIn() ?? false;
-                $officialScore = $submission?->status === SubmissionStatus::Returned && $submission->score !== null
-                    ? (float) $submission->score
-                    : null;
-            }
-
-            $overdue = ! $done && $item->due_at !== null && $item->due_at->isPast();
+        foreach ($recap->forStudent($user, $courseIds) as $task) {
+            $isH5p = $task['type'] === ItemType::H5p->value;
 
             $rows[] = [
-                'key' => 'item:'.$item->id,
-                'id' => $item->id,
+                'key' => 'item:'.$task['id'],
+                'id' => $task['id'],
                 'kind' => $isH5p ? 'exam' : 'assignment',
                 'kindLabel' => $isH5p ? 'Ulangan / H5P' : 'Tugas',
-                'title' => $item->title,
-                'courseId' => $item->space_id,
-                'courseName' => $item->space->name,
-                'dateAt' => ($item->due_at ?? $item->published_at ?? $item->created_at)?->toIso8601String(),
-                'isDueDate' => $item->due_at !== null,
-                'done' => $done,
-                'overdue' => $overdue,
-                'statusLabel' => $done
-                    ? ($officialScore !== null ? 'Dinilai' : 'Sudah Dikerjakan')
-                    : ($overdue ? 'Terlambat' : 'Belum Dikerjakan'),
-                'score' => $officialScore,
-                'maxPoints' => $item->max_points,
-                'url' => route('items.show', $item),
+                'title' => $task['title'],
+                'courseId' => $task['courseId'],
+                'courseName' => $task['courseName'],
+                'dateAt' => $task['dueAt'] ?? $task['publishedAt'],
+                'isDueDate' => $task['dueAt'] !== null,
+                'done' => $task['done'],
+                'overdue' => $task['overdue'],
+                'statusLabel' => $task['overdue'] || $task['late'] ? $task['statusLabel'].' · '.$task['timing'] : $task['statusLabel'],
+                'score' => $task['score'],
+                'maxPoints' => $task['maxPoints'],
+                'url' => $task['url'],
             ];
         }
 
@@ -183,6 +132,34 @@ class StudentRecapController extends Controller
             'courses' => $courses->map(fn (Space $c) => ['id' => $c->id, 'name' => $c->name])->values(),
             'rows' => $rows,
         ]);
+    }
+
+    /**
+     * The student's tasks of every class as a PDF.
+     */
+    public function pdf(Request $request, TaskRecap $recap): HttpResponse
+    {
+        $filter = $request->validate(['status' => ['nullable', Rule::in(['all', 'pending', 'overdue', 'done'])]])['status'] ?? 'all';
+
+        /** @var User $user */
+        $user = $request->user();
+        $courses = $user->courses()->wherePivot('role', MemberRole::Student->value)->orderBy('name')->get(['spaces.id', 'spaces.name']);
+        abort_if($courses->isEmpty(), 404);
+        $rows = $recap->forStudent($user, $courses->pluck('id')->all());
+
+        return Pdf::download('pdf.student-recap', [
+            'courseName' => __('All classes'),
+            'teachers' => '–',
+            'filterLabel' => RecapController::filterLabel($filter),
+            'showCourse' => true,
+            'pages' => [[
+                'student' => $user,
+                'summary' => TaskRecap::summary($rows),
+                'rows' => RecapController::filter($rows, $filter),
+                'grades' => [],
+                'attendance' => null,
+            ]],
+        ], 'rekap-tugas-'.$user->name);
     }
 
     /**

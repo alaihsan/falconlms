@@ -68,6 +68,16 @@ services:
         healthcheck:
             disable: true
 
+    # Hourly and nightly jobs, such as deadline reminders.
+    scheduler:
+        <<: *app
+        command: scheduler
+        depends_on:
+            web:
+                condition: service_healthy
+        healthcheck:
+            disable: true
+
     db:
         image: postgres:17-alpine
         restart: unless-stopped

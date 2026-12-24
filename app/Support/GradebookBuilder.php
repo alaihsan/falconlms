@@ -226,8 +226,6 @@ class GradebookBuilder
             ->orderBy('id')
             ->get();
 
-        $manualColumns = $course->gradeColumns()->get();
-
         $submissions = $assignments->isEmpty()
             ? collect()
             : Submission::query()
@@ -235,14 +233,6 @@ class GradebookBuilder
                 ->whereIn('item_id', $assignments->pluck('id'))
                 ->get()
                 ->keyBy('item_id');
-
-        $entries = $manualColumns->isEmpty()
-            ? collect()
-            : GradeEntry::query()
-                ->where('student_id', $student->id)
-                ->whereIn('grade_column_id', $manualColumns->pluck('id'))
-                ->get()
-                ->keyBy('grade_column_id');
 
         $rows = [];
         $percentages = [];
@@ -272,14 +262,37 @@ class GradebookBuilder
             ];
         }
 
-        foreach ($manualColumns as $column) {
-            /** @var GradeEntry|null $entry */
-            $entry = $entries->get($column->id);
-            $score = $entry?->score !== null ? (float) $entry->score : null;
-
-            if ($score !== null && $column->max_points > 0) {
-                $percentages[] = ($score / $column->max_points) * 100;
+        foreach ($this->manualGrades($course, $student) as $row) {
+            if ($row['score'] !== null && $row['maxPoints'] > 0) {
+                $percentages[] = ($row['score'] / $row['maxPoints']) * 100;
             }
+
+            $rows[] = $row;
+        }
+
+        return [
+            'items' => $rows,
+            'average' => $percentages !== [] ? round(array_sum($percentages) / count($percentages), 1) : null,
+        ];
+    }
+
+    /**
+     * One student's scores in the manual columns (ulangan, PTS, PAS, praktik).
+     *
+     * @return list<array{key: string, kind: 'column', id: int, title: string, categoryLabel: string, maxPoints: int, date: string|null, status: null, score: float|null, note: string|null}>
+     */
+    public function manualGrades(Space $course, User $student): array
+    {
+        $columns = $course->gradeColumns()->get();
+        $entries = GradeEntry::query()
+            ->where('student_id', $student->id)
+            ->whereIn('grade_column_id', $columns->pluck('id'))
+            ->get()
+            ->keyBy('grade_column_id');
+        $rows = [];
+
+        foreach ($columns as $column) {
+            $entry = $entries->get($column->id);
 
             $rows[] = [
                 'key' => 'column:'.$column->id,
@@ -290,14 +303,11 @@ class GradebookBuilder
                 'maxPoints' => $column->max_points,
                 'date' => $column->graded_at?->format('Y-m-d'),
                 'status' => null,
-                'score' => $score,
+                'score' => $entry?->score !== null ? (float) $entry->score : null,
                 'note' => $entry?->note,
             ];
         }
 
-        return [
-            'items' => $rows,
-            'average' => $percentages !== [] ? round(array_sum($percentages) / count($percentages), 1) : null,
-        ];
+        return $rows;
     }
 }

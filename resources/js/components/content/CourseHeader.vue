@@ -10,7 +10,9 @@ import {
     classwork,
     grades,
     live,
+    manage,
     members,
+    recap,
     show,
 } from '@/routes/courses';
 import type { CourseHeader } from '@/types';
@@ -40,6 +42,11 @@ const tabs = computed(() => {
             href: grades(props.course.id),
             component: 'courses/Grades',
         },
+        {
+            label: 'Rekap',
+            href: recap(props.course.id),
+            component: 'courses/Recap',
+        },
     ];
 
     const addons = (page.props.addons as string[] | undefined) ?? [];
@@ -57,6 +64,14 @@ const tabs = computed(() => {
             label: 'Live H5P',
             href: live(props.course.id),
             component: 'courses/H5pLive',
+        });
+    }
+
+    if (props.course.canManage) {
+        base.push({
+            label: 'Kelola',
+            href: manage(props.course.id),
+            component: 'courses/Manage',
         });
     }
 
@@ -184,13 +199,13 @@ function restoreCourse(): void {
                 </Button>
             </div>
         </div>
-        <nav class="flex gap-1 px-4">
+        <nav class="flex gap-1 overflow-x-auto px-4">
             <Link
                 v-for="tab in tabs"
                 :key="tab.label"
                 :href="tab.href"
                 :class="[
-                    'border-b-2 px-3 py-2 text-sm font-medium',
+                    'border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap',
                     page.component === tab.component
                         ? 'border-primary text-primary'
                         : 'border-transparent text-muted-foreground hover:text-foreground',

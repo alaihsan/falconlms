@@ -7,6 +7,7 @@ import {
     CheckCircle2,
     ClipboardList,
     Clock,
+    FileDown,
     Megaphone,
     Puzzle,
     Search,
@@ -143,6 +144,19 @@ function togglePostRead(postId: number): void {
                     </div>
                 </div>
 
+                <a
+                    v-if="courses.length > 0"
+                    :href="
+                        StudentRecapController.pdf.url({
+                            query: { status: statusFilter },
+                        })
+                    "
+                    class="ml-auto inline-flex items-center gap-1.5 rounded-2xl border-2 border-b-4 border-sky-600 bg-sky-500 px-4 py-1.5 text-sm font-extrabold text-white hover:bg-sky-400"
+                    data-test="recap-pdf"
+                >
+                    <FileDown class="size-4" />
+                    Unduh PDF
+                </a>
                 <span
                     class="inline-flex items-center gap-1.5 rounded-2xl border-2 border-b-4 border-emerald-500 bg-emerald-500 px-4 py-1.5 text-sm font-extrabold text-white"
                 >

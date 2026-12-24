@@ -19,7 +19,7 @@ test('on the home page teachers save to the root of their library', function () 
         ->where('context.space.kind', 'personal_library')
         ->where('context.space.id', Space::personalLibraryFor($teacher)->id)
         ->where('context.folder', null)
-        ->where('context.allowed', ['folder', 'upload', 'upload_folder', 'material', 'assignment', 'link', 'course']),
+        ->where('context.allowed', ['folder', 'upload', 'upload_folder', 'material', 'assignment', 'link', 'event', 'course']),
     );
 });
 
@@ -28,7 +28,7 @@ test('on the home page students can join a class and admins manage the school', 
         ->assertInertia(fn (Assert $page) => $page->where('context.allowed', ['join_course'])->where('context.space', null));
 
     $this->actingAs(User::factory()->admin()->create())->get(route('home'))
-        ->assertInertia(fn (Assert $page) => $page->where('context.allowed', ['course', 'user', 'import_users']));
+        ->assertInertia(fn (Assert $page) => $page->where('context.allowed', ['event', 'course', 'user', 'import_users']));
 });
 
 test('inside a library folder new content goes into that folder', function () {
@@ -47,7 +47,7 @@ test('in a class each tab offers its own entries to teachers', function () {
 
     $this->actingAs($teacher)->get(route('courses.show', $course))->assertInertia(fn (Assert $page) => $page
         ->where('context.space.id', $course->id)
-        ->where('context.allowed', ['announcement', 'material', 'assignment'])
+        ->where('context.allowed', ['announcement', 'material', 'assignment', 'event'])
         ->where('context.canAlsoSaveToLibrary', true),
     );
 
@@ -93,7 +93,7 @@ test('pages without a place of their own offer the home destination', function (
         $this->actingAs($teacher)->get(route($route))->assertInertia(fn (Assert $page) => $page
             ->where('context.space.kind', 'personal_library')
             ->where('context.folder', null)
-            ->where('context.allowed', ['folder', 'upload', 'upload_folder', 'material', 'assignment', 'link', 'course']));
+            ->where('context.allowed', ['folder', 'upload', 'upload_folder', 'material', 'assignment', 'link', 'event', 'course']));
     }
 });
 

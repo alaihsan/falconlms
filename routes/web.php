@@ -17,6 +17,8 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserImportController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\Calendar\CalendarController;
+use App\Http\Controllers\Calendar\CalendarEventController;
 use App\Http\Controllers\Content\DestinationController;
 use App\Http\Controllers\Content\FolderController;
 use App\Http\Controllers\Content\ItemController;
@@ -29,8 +31,11 @@ use App\Http\Controllers\Courses\CourseController;
 use App\Http\Controllers\Courses\GradebookController;
 use App\Http\Controllers\Courses\JoinCourseController;
 use App\Http\Controllers\Courses\LibraryImportController;
+use App\Http\Controllers\Courses\ManageController;
 use App\Http\Controllers\Courses\MemberController;
 use App\Http\Controllers\Courses\PostController;
+use App\Http\Controllers\Courses\RecapController;
+use App\Http\Controllers\Courses\ScheduleController;
 use App\Http\Controllers\Courses\TopicController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Install\InstallController;
@@ -68,7 +73,15 @@ Route::middleware('auth')->group(function () {
         Route::get('cari', SearchController::class)->name('search');
         Route::get('todo', TodoController::class)->name('todo');
         Route::get('rekap', [StudentRecapController::class, 'index'])->name('student.recap');
+        Route::get('rekap/pdf', [StudentRecapController::class, 'pdf'])->middleware('throttle:20,1')->name('student.recap.pdf');
         Route::post('rekap/pengumuman/{post}/baca', [StudentRecapController::class, 'togglePostRead'])->name('student.recap.post-read');
+
+        // Calendar (Kalender)
+        Route::get('kalender', [CalendarController::class, 'index'])->name('calendar');
+        Route::get('kelas/{course}/beban-tugas', [CalendarController::class, 'load'])->middleware('throttle:120,1')->name('calendar.load');
+        Route::post('kalender/acara', [CalendarEventController::class, 'store'])->middleware('throttle:60,1')->name('calendar.events.store');
+        Route::put('kalender/acara/{event}', [CalendarEventController::class, 'update'])->name('calendar.events.update');
+        Route::delete('kalender/acara/{event}', [CalendarEventController::class, 'destroy'])->name('calendar.events.destroy');
 
         // Trash (Sampah)
         Route::get('sampah', [TrashController::class, 'index'])->name('trash.index');
@@ -131,6 +144,13 @@ Route::middleware('auth')->group(function () {
         Route::get('kelas/{course}/anggota', [MemberController::class, 'index'])->name('courses.members');
         Route::post('kelas/{course}/anggota', [MemberController::class, 'store'])->name('courses.members.store');
         Route::delete('kelas/{course}/anggota/{user}', [MemberController::class, 'destroy'])->name('courses.members.destroy');
+        Route::get('kelas/{course}/rekap', [RecapController::class, 'index'])->name('courses.recap');
+        Route::get('kelas/{course}/rekap/pdf', [RecapController::class, 'pdf'])->middleware('throttle:20,1')->name('courses.recap.pdf');
+        Route::get('kelas/{course}/kelola', [ManageController::class, 'show'])->name('courses.manage');
+        Route::post('kelas/{course}/ingatkan/{item}', [ManageController::class, 'remind'])->middleware('throttle:30,1')->name('courses.remind');
+        Route::post('kelas/{course}/salin', [ManageController::class, 'duplicate'])->middleware('throttle:10,1')->name('courses.duplicate');
+        Route::post('kelas/{course}/jadwal', [ScheduleController::class, 'store'])->name('courses.schedules.store');
+        Route::delete('jadwal/{schedule}', [ScheduleController::class, 'destroy'])->name('courses.schedules.destroy');
         Route::get('kelas/{course}/nilai', [GradebookController::class, 'index'])->name('courses.grades');
         Route::post('kelas/{course}/nilai/kolom', [GradebookController::class, 'storeColumn'])->name('courses.grades.columns.store');
         Route::patch('kelas/{course}/nilai/kolom/{column}', [GradebookController::class, 'updateColumn'])->name('courses.grades.columns.update');

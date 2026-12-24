@@ -12,6 +12,7 @@ export type NewMenuItem =
     | 'from_library'
     | 'from_kolibri'
     | 'announcement'
+    | 'event'
     | 'add_members'
     | 'course'
     | 'join_course'
@@ -161,4 +162,63 @@ export type CommentItem = {
     authorRole: string | null;
     date: string | null;
     canDelete: boolean;
+};
+
+/** One line of the recap table: a task and what the student did with it. */
+export type TaskRow = {
+    id: number;
+    type: 'assignment' | 'h5p';
+    typeLabel: string;
+    title: string;
+    topic: string | null;
+    courseName: string;
+    dueAt: string | null;
+    done: boolean;
+    late: boolean;
+    overdue: boolean;
+    statusLabel: string;
+    timing: string | null;
+    doneAt: string | null;
+    files: number;
+    attempts: number;
+    score: number | null;
+    maxPoints: number | null;
+    feedback: string | null;
+    url: string;
+};
+
+export type CalendarEventKind = 'activity' | 'exam' | 'meeting' | 'holiday';
+
+export type CalendarEvent = {
+    id: number;
+    kind: CalendarEventKind;
+    title: string;
+    description: string | null;
+    location: string | null;
+    allDay: boolean;
+    spaceId: number | null;
+    canEdit: boolean;
+};
+
+/** Dates are school days ("2026-12-24"), times are school time ("07:30"). */
+export type CalendarEntry = {
+    key: string;
+    kind:
+        | CalendarEventKind
+        | 'assignment'
+        | 'h5p'
+        | 'publish'
+        | 'lesson'
+        | 'attendance';
+    title: string;
+    courseId: number | null;
+    courseName: string | null;
+    date: string;
+    endDate: string;
+    time: string | null;
+    endTime: string | null;
+    state: 'done' | 'overdue' | 'pending' | null;
+    note: string | null;
+    url: string | null;
+    event: CalendarEvent | null;
 };
