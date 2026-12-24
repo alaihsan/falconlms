@@ -117,7 +117,36 @@ dari luar seperti video YouTube.
 - Paket `.h5p` dari luar yang membawa program sendiri dijalankan terpisah dari
   akun pengguna.
 
-## 6. Cadangan dan pemulihan
+## 6. Konten Kolibri (video, latihan, dan buku berbahasa Indonesia)
+
+[Kolibri](https://learningequality.org/kolibri/) adalah platform belajar gratis yang berjalan di jaringan sekolah.
+Falcon membaca isinya, lalu siswa membuka kontennya di server Kolibri.
+
+1. Pasang Kolibri di komputer yang selalu menyala. Lebih baik bukan di server Falcon kalau RAM-nya hanya 8 GB.
+   Saat pengaturan awal, izinkan pengguna **menjelajah tanpa akun**, supaya siswa tidak perlu login dua kali.
+2. Tetapkan port untuk permainan dan buku, karena bawaannya berubah setiap Kolibri dinyalakan. Di `options.ini`
+   (folder `.kolibri`), bagian `[Deployment]`, isi `ZIP_CONTENT_PORT = 8081`. Buka port 8080 dan 8081 di firewall.
+3. Di Kolibri, impor channel. Internet hanya dibutuhkan di langkah ini:
+
+    | Channel                          | Isi                                                  | Ukuran |
+    | -------------------------------- | ---------------------------------------------------- | ------ |
+    | Khan Academy (Bahasa Indonesia)  | Matematika TK sampai kelas 6: 707 video, 720 latihan | 1,1 GB |
+    | All Children Reading (Indonesia) | 215 buku cerita anak                                 | 224 MB |
+    | Blockly Games                    | 8 permainan logika (topik "Bahasa Indonesia")        | 6 MB   |
+
+4. Di Falcon, masuk sebagai admin: **Pengaya**, pasang **Kolibri**, tekan **Pengaturan**, lalu isi alamatnya,
+   misalnya `http://192.168.1.10:8080`. Kalau Kolibri ada di komputer yang sama dengan Falcon, isi
+   `http://host.docker.internal:8080`, dan alamat IP komputer itu di **Alamat untuk siswa**.
+5. Guru memakainya lewat **+ Baru › Dari Kolibri**.
+
+Batasannya:
+
+- Nilai latihan di Kolibri tidak masuk ke Falcon. Kalau dijadikan tugas, siswa menyerahkannya di Falcon dan guru
+  memberi nilai sendiri.
+- Kolibri hanya terbuka di jaringan sekolah. Siswa yang membuka Falcon dari rumah tidak bisa membuka kontennya.
+- Kalau alamat server Kolibri berubah, cukup ganti di pengaturan. Konten yang sudah dipakai tetap tersambung.
+
+## 7. Cadangan dan pemulihan
 
 Setiap pukul 02.00 database dan file disalin ke folder `backups` (database
 disimpan 14 hari). PC harus menyala pada jam itu.
@@ -146,7 +175,7 @@ docker compose --env-file docker.env run --rm --no-deps -u root -v ./backups/fil
 docker compose --env-file docker.env up -d
 ```
 
-## 7. Memperbarui
+## 8. Memperbarui
 
 1. Cadangkan (perintah di atas).
 2. Ganti file di folder Falcon dengan versi baru (`git pull`, atau ekstrak ZIP

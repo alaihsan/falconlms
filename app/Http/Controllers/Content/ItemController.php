@@ -112,7 +112,7 @@ class ItemController extends Controller
         /** @var User $user */
         $user = $request->user();
         $space = $item->space;
-        $item->load(['attachments', 'creator', 'topic', 'comments.author', 'h5pPackage']);
+        $item->load(['attachments', 'creator', 'topic', 'comments.author', 'h5pPackage', 'kolibriResource']);
         $canManage = $user->can('update', $item);
         $canSubmit = $user->can('submit', $item);
 
@@ -124,6 +124,7 @@ class ItemController extends Controller
                 'topic' => $item->topic?->name,
                 'attachments' => $item->attachments->map->toPayload()->values(),
             ],
+            'kolibri' => $item->kolibriResource?->toPayload(),
             'space' => $this->spacePayload($space),
             'breadcrumbs' => $this->breadcrumbs($item),
             'can' => ['update' => $canManage, 'submit' => $canSubmit],

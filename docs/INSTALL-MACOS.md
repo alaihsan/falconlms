@@ -277,6 +277,34 @@ php artisan falcon:h5p-libraries ~/Downloads/h5p/*.h5p
 
 Pustaka disimpan di folder `storage` bersama, jadi tetap ada setelah Falcon diperbarui.
 
+## Konten Kolibri (video, latihan, dan buku berbahasa Indonesia)
+
+[Kolibri](https://learningequality.org/kolibri/) adalah platform belajar gratis yang berjalan di jaringan sekolah.
+Falcon membaca isinya, lalu siswa membuka kontennya di server Kolibri.
+
+1. Pasang Kolibri di komputer yang selalu menyala. Lebih baik bukan di server Falcon kalau RAM-nya hanya 8 GB.
+   Saat pengaturan awal, izinkan pengguna **menjelajah tanpa akun**, supaya siswa tidak perlu login dua kali.
+2. Tetapkan port untuk permainan dan buku, karena bawaannya berubah setiap Kolibri dinyalakan. Di `options.ini`
+   (folder `.kolibri`), bagian `[Deployment]`, isi `ZIP_CONTENT_PORT = 8081`. Buka port 8080 dan 8081 di firewall.
+3. Di Kolibri, impor channel. Internet hanya dibutuhkan di langkah ini:
+
+    | Channel                          | Isi                                                  | Ukuran |
+    | -------------------------------- | ---------------------------------------------------- | ------ |
+    | Khan Academy (Bahasa Indonesia)  | Matematika TK sampai kelas 6: 707 video, 720 latihan | 1,1 GB |
+    | All Children Reading (Indonesia) | 215 buku cerita anak                                 | 224 MB |
+    | Blockly Games                    | 8 permainan logika (topik "Bahasa Indonesia")        | 6 MB   |
+
+4. Di Falcon, masuk sebagai admin: **Pengaya**, pasang **Kolibri**, tekan **Pengaturan**, lalu isi alamatnya,
+   misalnya `http://192.168.1.10:8080`.
+5. Guru memakainya lewat **+ Baru › Dari Kolibri**.
+
+Batasannya:
+
+- Nilai latihan di Kolibri tidak masuk ke Falcon. Kalau dijadikan tugas, siswa menyerahkannya di Falcon dan guru
+  memberi nilai sendiri.
+- Kolibri hanya terbuka di jaringan sekolah. Siswa yang membuka Falcon dari rumah tidak bisa membuka kontennya.
+- Kalau alamat server Kolibri berubah, cukup ganti di pengaturan. Konten yang sudah dipakai tetap tersambung.
+
 ## Memperbarui Falcon
 
 1. Di komputer yang punya internet: `scripts/build-release.sh`.

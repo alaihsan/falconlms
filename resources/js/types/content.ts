@@ -10,6 +10,7 @@ export type NewMenuItem =
     | 'link'
     | 'topic'
     | 'from_library'
+    | 'from_kolibri'
     | 'announcement'
     | 'add_members'
     | 'course'

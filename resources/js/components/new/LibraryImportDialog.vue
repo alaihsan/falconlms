@@ -59,6 +59,8 @@ watch(
             router.reload({ only: ['library'] });
         }
     },
+    // The dialog is created at the moment it opens for the first time.
+    { immediate: true },
 );
 
 // Flatten the folder tree into indented rows, folders before files.

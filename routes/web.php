@@ -1,5 +1,6 @@
 <?php
 
+use App\Addons\Kolibri\KolibriClient;
 use App\Http\Controllers\Addons\AttendanceController;
 use App\Http\Controllers\Addons\H5pController;
 use App\Http\Controllers\Addons\H5pEditorController;
@@ -7,8 +8,10 @@ use App\Http\Controllers\Addons\H5pLiveController;
 use App\Http\Controllers\Addons\H5pPlayerController;
 use App\Http\Controllers\Addons\H5pReportController;
 use App\Http\Controllers\Addons\H5pStudentAuthoringController;
+use App\Http\Controllers\Addons\KolibriController;
 use App\Http\Controllers\Admin\AddonController;
 use App\Http\Controllers\Admin\H5pSettingsController;
+use App\Http\Controllers\Admin\KolibriSettingsController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserImportController;
@@ -181,6 +184,13 @@ Route::middleware('auth')->group(function () {
             Route::delete('presensi/{session}', [AttendanceController::class, 'destroy'])->name('attendance.destroy');
         });
 
+        // Add-on: content from the school's Kolibri server.
+        Route::middleware(EnsureAddonInstalled::class.':kolibri')->group(function () {
+            Route::get('kolibri/jelajah', [KolibriController::class, 'browse'])->middleware('throttle:120,1')->name('kolibri.browse');
+            Route::get('kolibri/gambar/{file}', [KolibriController::class, 'image'])->where('file', KolibriClient::IMAGE_PATTERN)->name('kolibri.image');
+            Route::post('ruang/{space}/kolibri', [KolibriController::class, 'store'])->middleware('throttle:30,1')->name('kolibri.store');
+        });
+
         // Notifications
         Route::get('notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
         Route::post('notifikasi/baca-semua', [NotificationController::class, 'readAll'])->name('notifications.read-all');
@@ -201,6 +211,8 @@ Route::middleware('auth')->group(function () {
             Route::put('pengaya/h5p', [H5pSettingsController::class, 'update'])->name('addons.h5p.update');
             Route::post('pengaya/h5p/pustaka', [H5pSettingsController::class, 'installLibraries'])->name('addons.h5p.libraries.install');
             Route::post('pengaya/h5p/pustaka/unggah', [H5pSettingsController::class, 'uploadLibraries'])->name('addons.h5p.libraries.upload');
+            Route::get('pengaya/kolibri', [KolibriSettingsController::class, 'edit'])->name('addons.kolibri.edit');
+            Route::put('pengaya/kolibri', [KolibriSettingsController::class, 'update'])->name('addons.kolibri.update');
             Route::get('pengaturan', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::put('pengaturan', [SettingsController::class, 'update'])->name('settings.update');
             Route::get('pengaturan/periksa-domain', [SettingsController::class, 'check'])->middleware('throttle:20,1')->name('settings.check');

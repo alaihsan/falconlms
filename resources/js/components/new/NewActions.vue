@@ -11,6 +11,7 @@ import PostController from '@/actions/App/Http/Controllers/Courses/PostControlle
 import TopicController from '@/actions/App/Http/Controllers/Courses/TopicController';
 import DestinationPicker from '@/components/new/DestinationPicker.vue';
 import FormDialog from '@/components/new/FormDialog.vue';
+import KolibriDialog from '@/components/new/KolibriDialog.vue';
 import LibraryImportDialog from '@/components/new/LibraryImportDialog.vue';
 import TemporaryPasswordDialog from '@/components/new/TemporaryPasswordDialog.vue';
 import UploadDialog from '@/components/new/UploadDialog.vue';
@@ -194,6 +195,12 @@ function onPicked(event: Event, withPaths: boolean): void {
         >
             <DestinationPicker v-model="destination" fixed title="Ke kelas" />
         </FormDialog>
+        <KolibriDialog
+            v-if="context?.allowed.includes('from_kolibri')"
+            v-model:destination="destination"
+            :open="isOpen('from_kolibri')"
+            @update:open="setOpen"
+        />
         <LibraryImportDialog
             v-if="destination.space.kind === 'course'"
             :open="isOpen('from_library')"

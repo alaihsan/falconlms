@@ -104,5 +104,16 @@
     "All libraries in this file were already installed.": "Semua pustaka di berkas ini sudah terpasang.",
     "The H5P package contains unsafe file paths or is too large.": "Paket H5P mengandung jalur berkas yang tidak aman atau terlalu besar.",
     "This archive is missing content/content.json.": "Arsip ini tidak memiliki berkas content/content.json.",
-    "This package needs H5P libraries that are not installed: :names. Ask the administrator to install them in Add-ons › H5P.": "Paket ini membutuhkan pustaka H5P yang belum terpasang: :names. Minta admin memasangnya di Pengaya › H5P."
+    "This package needs H5P libraries that are not installed: :names. Ask the administrator to install them in Add-ons › H5P.": "Paket ini membutuhkan pustaka H5P yang belum terpasang: :names. Minta admin memasangnya di Pengaya › H5P.",
+    "The Kolibri server has not been set up yet.": "Server Kolibri belum diatur. Minta admin mengaturnya di Pengaya › Kolibri.",
+    "There is a server at this address, but it is not Kolibri.": "Ada server di alamat ini, tetapi bukan Kolibri.",
+    "The Kolibri server cannot be reached. Check that it is turned on and connected to the school network.": "Server Kolibri tidak bisa dihubungi. Pastikan server menyala dan tersambung ke jaringan sekolah.",
+    "The Kolibri server gave an unexpected answer (code :code).": "Server Kolibri memberi jawaban yang tidak dikenali (kode :code).",
+    "The chosen content is not available on the Kolibri server.": "Konten yang dipilih tidak tersedia di server Kolibri.",
+    "At most :max items can be added at once. Choose a smaller topic.": "Paling banyak :max konten sekali ambil. Pilih topik yang lebih kecil.",
+    ":count item from Kolibri saved as a draft in :place.|:count items from Kolibri saved as drafts in :place.": ":count konten Kolibri disimpan sebagai draf di :place.",
+    ":count item from Kolibri saved in :place.|:count items from Kolibri saved in :place.": ":count konten Kolibri disimpan di :place.",
+    "Students cannot open this address from their own devices. Enter the address they use, such as http://192.168.1.10:8080.": "Alamat ini tidak bisa dibuka dari perangkat siswa. Isi alamat yang mereka pakai, misalnya http://192.168.1.10:8080.",
+    "Kolibri settings saved.": "Pengaturan Kolibri disimpan.",
+    "Enter an address such as http://192.168.1.10:8080.": "Isi alamat seperti http://192.168.1.10:8080."
 }

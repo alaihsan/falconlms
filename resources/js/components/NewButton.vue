@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
 import {
+    Bird,
     BookOpenText,
     ClipboardList,
     FileUp,
@@ -43,6 +44,7 @@ const MENU: Record<NewMenuItem, { label: string; icon: LucideIcon }> = {
     link: { label: 'Tautan', icon: Link2 },
     topic: { label: 'Topik', icon: Tag },
     from_library: { label: 'Dari Pustaka…', icon: Library },
+    from_kolibri: { label: 'Dari Kolibri…', icon: Bird },
     announcement: { label: 'Pengumuman', icon: Megaphone },
     add_members: { label: 'Tambah anggota', icon: UserPlus },
     course: { label: 'Kelas baru', icon: GraduationCap },
@@ -56,7 +58,7 @@ const GROUPS: NewMenuItem[][] = [
     ['folder', 'topic'],
     ['upload', 'upload_folder'],
     ['material', 'assignment', 'h5p', 'link'],
-    ['from_library'],
+    ['from_library', 'from_kolibri'],
     ['add_members'],
     ['course', 'join_course'],
     ['user', 'import_users'],
