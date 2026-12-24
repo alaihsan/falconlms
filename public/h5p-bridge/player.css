@@ -1,0 +1,21 @@
+html,
+body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+}
+
+html.h5p-iframe body {
+    height: auto;
+    overflow-x: hidden;
+}
+
+.falcon-missing {
+    margin: 0;
+    padding: 2rem 1rem;
+    font:
+        600 0.9rem/1.5 system-ui,
+        sans-serif;
+    text-align: center;
+    color: #9f1239;
+}

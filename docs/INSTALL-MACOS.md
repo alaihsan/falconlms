@@ -264,6 +264,19 @@ php artisan falcon:create-user 0012345678 "Budi Santoso" --role=student
 php artisan falcon:reset-password 0012345678
 ```
 
+## Pustaka H5P di server tanpa internet
+
+Pengaya H5P membutuhkan pustaka jenis kontennya sekali saja. Jika Mac mini boleh tersambung ke internet sebentar,
+tekan **Pasang semua jenis** di **Pengaya › H5P**. Jika tidak, kumpulkan contoh paket `.h5p` dari h5p.org di komputer
+lain (tombol _Reuse_), salin ke Mac mini, lalu jalankan:
+
+```bash
+cd /opt/falcon/current
+php artisan falcon:h5p-libraries ~/Downloads/h5p/*.h5p
+```
+
+Pustaka disimpan di folder `storage` bersama, jadi tetap ada setelah Falcon diperbarui.
+
 ## Memperbarui Falcon
 
 1. Di komputer yang punya internet: `scripts/build-release.sh`.

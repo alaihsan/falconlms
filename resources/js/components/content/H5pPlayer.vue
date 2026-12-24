@@ -52,7 +52,9 @@ export type H5pConfig = {
     hasPackage: boolean;
     mainLibrary: string | null;
     originalName: string | null;
-    baseUrl: string | null;
+    playUrl: string | null;
+    /** Has its own scripts, so it may not touch the rest of Falcon. */
+    sandboxed: boolean;
     xapiUrl: string | null;
     stateUrl: string | null;
     downloadUrl: string | null;
@@ -77,7 +79,9 @@ const props = defineProps<{
     maxPoints: number | null;
 }>();
 
-const container = ref<HTMLElement | null>(null);
+const frame = ref<HTMLIFrameElement | null>(null);
+const frameHeight = ref(320);
+const starting = ref(true);
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 const recordedScore = ref<number | null>(props.h5p.score);
@@ -132,24 +136,13 @@ type XApiStatement = {
     };
 };
 
-type XApiEvent = {
-    data?: {
-        statement?: XApiStatement;
-    };
-};
-
-type H5pInstance = {
-    getCurrentState?: () => unknown;
-    contentId?: string | number;
-};
-
-type H5pGlobal = {
-    externalDispatcher?: {
-        on: (event: string, cb: (event: XApiEvent) => void) => void;
-        off: (event: string, cb: (event: XApiEvent) => void) => void;
-    };
-    instances?: H5pInstance[];
-};
+type PlayerMessage =
+    | { type: 'ready' }
+    | { type: 'started'; resumable: boolean }
+    | { type: 'height'; height: number }
+    | { type: 'xapi'; statement: XApiStatement }
+    | { type: 'state'; state: string | null; manual: boolean }
+    | { type: 'failed'; message: string };
 
 const scoringModeLabel = computed(() => {
     switch (props.h5p.settings.scoring_mode) {
@@ -179,8 +172,7 @@ const scorePercent = computed(() => {
 
 const answerBuffer: CapturedAnswer[] = [];
 let startedAt = Date.now();
-let xapiHandler: ((event: XApiEvent) => void) | null = null;
-let autoSaveTimer: ReturnType<typeof setInterval> | null = null;
+let lastReport = { raw: -1, max: -1, at: 0 };
 let lastSavedStateJson = '';
 let customStyleEl: HTMLStyleElement | null = null;
 
@@ -330,40 +322,26 @@ async function saveCurrentState(manual = false): Promise<void> {
         return;
     }
 
-    const h5pGlobal = (window as unknown as { H5P?: H5pGlobal }).H5P;
-    const instance = h5pGlobal?.instances?.[0];
-
-    if (!instance?.getCurrentState) {
-        if (manual) {
-            toast.info(
-                'Konten ini tidak memiliki status progres yang dapat disimpan.',
-            );
-        }
-
-        return;
+    if (manual) {
+        sendToPlayer({ type: 'get-state' });
     }
-
-    let serialized = '';
-
-    try {
-        const state = instance.getCurrentState();
-
-        if (state === undefined || state === null) {
-            return;
-        }
-
-        serialized = JSON.stringify(state);
-    } catch {
-        return;
-    }
-
-    await postSerializedState(serialized, manual);
 }
 
 async function reportAttempt(raw: number, max: number): Promise<void> {
     if (!props.h5p.xapiUrl || max <= 0) {
         return;
     }
+
+    // Some types report the same result twice, as "answered" and "completed".
+    if (
+        raw === lastReport.raw &&
+        max === lastReport.max &&
+        Date.now() - lastReport.at < 3000
+    ) {
+        return;
+    }
+
+    lastReport = { raw, max, at: Date.now() };
 
     const durationSeconds = Math.max(
         1,
@@ -450,144 +428,141 @@ async function reportAttempt(raw: number, max: number): Promise<void> {
     }
 }
 
+function sendToPlayer(message: Record<string, unknown>): void {
+    // The player of a sandboxed package has no origin of its own to name here.
+    frame.value?.contentWindow?.postMessage(
+        { source: 'falcon', ...message },
+        '*',
+    );
+}
+
+function handleStatement(statement: XApiStatement): void {
+    const verbId = statement.verb?.id ?? '';
+    const score = statement.result?.score;
+    const isPart = statement.object?.id?.includes('subContentId=') ?? false;
+
+    // Capture individual question answers for Drill-Down Reports.
+    if (verbId.endsWith('/answered')) {
+        const question =
+            extractLangText(statement.object?.definition?.description) ??
+            extractLangText(statement.object?.definition?.name);
+        const subContentMatch =
+            statement.object?.id?.match(/subContentId=([^&]+)/);
+
+        answerBuffer.push({
+            sub_content_id: subContentMatch?.[1] ?? null,
+            question,
+            response: statement.result?.response?.slice(0, 1900) ?? null,
+            correct_pattern:
+                statement.object?.definition?.correctResponsesPattern
+                    ?.join(' | ')
+                    .slice(0, 1900) ?? null,
+            raw_score: typeof score?.raw === 'number' ? score.raw : null,
+            max_score: typeof score?.max === 'number' ? score.max : null,
+            is_correct:
+                typeof statement.result?.success === 'boolean'
+                    ? statement.result.success
+                    : typeof score?.raw === 'number' &&
+                        typeof score?.max === 'number' &&
+                        score.max > 0
+                      ? score.raw >= score.max
+                      : null,
+        });
+    }
+
+    // Only the whole activity counts as an attempt, not a question inside it.
+    if (
+        props.h5p.xapiUrl &&
+        !isPart &&
+        /\/(completed|passed|failed|answered)$/.test(verbId) &&
+        typeof score?.raw === 'number' &&
+        typeof score.max === 'number' &&
+        score.max > 0
+    ) {
+        void reportAttempt(score.raw, score.max);
+    }
+}
+
+function handleMessage(event: MessageEvent): void {
+    if (
+        !frame.value ||
+        event.source !== frame.value.contentWindow ||
+        event.data?.source !== 'falcon-h5p'
+    ) {
+        return;
+    }
+
+    const message = event.data as PlayerMessage;
+
+    switch (message.type) {
+        case 'ready':
+            sendToPlayer({
+                type: 'start',
+                state: lastSavedStateJson || undefined,
+                css: props.h5p.settings.custom_css.trim() || undefined,
+            });
+            break;
+        case 'started':
+            starting.value = false;
+            startedAt = Date.now();
+            break;
+        case 'height':
+            frameHeight.value = Math.min(
+                20000,
+                Math.max(120, Number(message.height) || 0),
+            );
+            break;
+        case 'xapi':
+            handleStatement(message.statement ?? {});
+            break;
+        case 'state':
+            if (typeof message.state === 'string') {
+                void postSerializedState(message.state, message.manual);
+            } else if (message.manual) {
+                toast.info(
+                    'Konten ini tidak memiliki status progres yang dapat disimpan.',
+                );
+            }
+
+            break;
+        case 'failed':
+            starting.value = false;
+            loadError.value =
+                message.message === 'libraries'
+                    ? 'Pustaka H5P untuk konten ini belum terpasang di server. Minta admin memasangnya di Pengaya → H5P.'
+                    : 'Konten H5P ini tidak dapat diputar. Isinya mungkin belum lengkap.';
+            break;
+    }
+}
+
 onMounted(async () => {
-    if (props.h5p.settings.custom_css.trim() !== '') {
+    const isStudio = Boolean(props.h5p.studio);
+
+    // The other types get this style inside their own frame.
+    if (isStudio && props.h5p.settings.custom_css.trim() !== '') {
         customStyleEl = document.createElement('style');
         customStyleEl.setAttribute('data-h5p-custom-css', 'true');
         customStyleEl.textContent = props.h5p.settings.custom_css;
         document.head.appendChild(customStyleEl);
     }
 
-    if (!props.h5p.installed || !props.h5p.hasPackage || !props.h5p.baseUrl) {
-        loading.value = false;
-
-        return;
-    }
-
-    if (props.h5p.studio) {
+    if (
+        props.h5p.installed &&
+        props.h5p.hasPackage &&
+        (isStudio || props.h5p.playUrl)
+    ) {
+        window.addEventListener('message', handleMessage);
         const saved = await fetchSavedState();
         studioSavedState.value = saved ?? null;
-        loading.value = false;
-
-        return;
     }
 
-    if (!container.value) {
-        return;
-    }
-
-    try {
-        const savedState = await fetchSavedState();
-        const { H5P } = await import('h5p-standalone');
-
-        await new H5P(container.value, {
-            h5pJsonPath: props.h5p.baseUrl,
-            frameJs: '/vendor/h5p/frame.bundle.js',
-            frameCss: '/vendor/h5p/styles/h5p.css',
-            ...(savedState ? { contentUserData: [{ state: savedState }] } : {}),
-        });
-
-        const h5pGlobal = (window as unknown as { H5P?: H5pGlobal }).H5P;
-
-        if (h5pGlobal?.externalDispatcher) {
-            xapiHandler = (event: XApiEvent) => {
-                const statement = event.data?.statement;
-
-                if (!statement) {
-                    return;
-                }
-
-                const verbId = statement.verb?.id ?? '';
-                const score = statement.result?.score;
-
-                // Capture individual question answers for Drill-Down Reports.
-                if (verbId.endsWith('/answered')) {
-                    const question =
-                        extractLangText(
-                            statement.object?.definition?.description,
-                        ) ??
-                        extractLangText(statement.object?.definition?.name);
-                    const subContentMatch =
-                        statement.object?.id?.match(/subContentId=([^&]+)/);
-
-                    answerBuffer.push({
-                        sub_content_id: subContentMatch?.[1] ?? null,
-                        question,
-                        response:
-                            statement.result?.response?.slice(0, 1900) ?? null,
-                        correct_pattern:
-                            statement.object?.definition?.correctResponsesPattern
-                                ?.join(' | ')
-                                .slice(0, 1900) ?? null,
-                        raw_score:
-                            typeof score?.raw === 'number' ? score.raw : null,
-                        max_score:
-                            typeof score?.max === 'number' ? score.max : null,
-                        is_correct:
-                            typeof statement.result?.success === 'boolean'
-                                ? statement.result.success
-                                : typeof score?.raw === 'number' &&
-                                    typeof score?.max === 'number' &&
-                                    score.max > 0
-                                  ? score.raw >= score.max
-                                  : null,
-                    });
-
-                    void saveCurrentState(false);
-                }
-
-                // Submit attempt when completed/scored (or answered on single-question content with top-level score).
-                const isRootCompletion =
-                    verbId.endsWith('/completed') ||
-                    verbId.endsWith('/passed') ||
-                    verbId.endsWith('/failed') ||
-                    (verbId.endsWith('/answered') &&
-                        !statement.object?.id?.includes('subContentId='));
-
-                if (
-                    props.h5p.xapiUrl &&
-                    isRootCompletion &&
-                    score &&
-                    typeof score.raw === 'number' &&
-                    typeof score.max === 'number' &&
-                    score.max > 0
-                ) {
-                    void reportAttempt(score.raw, score.max);
-                }
-            };
-
-            h5pGlobal.externalDispatcher.on('xAPI', xapiHandler);
-        }
-
-        if (props.h5p.stateUrl && props.h5p.settings.resume_enabled) {
-            autoSaveTimer = setInterval(() => {
-                void saveCurrentState(false);
-            }, 25000);
-        }
-    } catch {
-        loadError.value =
-            'Paket H5P tidak dapat diputar. Pastikan paket .h5p lengkap dengan library-nya.';
-    } finally {
-        loading.value = false;
-    }
+    loading.value = false;
 });
 
 onBeforeUnmount(() => {
-    if (autoSaveTimer) {
-        clearInterval(autoSaveTimer);
-    }
-
+    window.removeEventListener('message', handleMessage);
     void saveCurrentState(false);
-
-    const h5pGlobal = (window as unknown as { H5P?: H5pGlobal }).H5P;
-
-    if (xapiHandler && h5pGlobal?.externalDispatcher) {
-        h5pGlobal.externalDispatcher.off('xAPI', xapiHandler);
-    }
-
-    if (customStyleEl) {
-        customStyleEl.remove();
-    }
+    customStyleEl?.remove();
 });
 </script>
 
@@ -852,7 +827,41 @@ onBeforeUnmount(() => {
                     @state-change="handleStudioStateChange"
                     @complete="handleStudioComplete"
                 />
-                <div v-else ref="container" class="min-h-40 w-full" />
+                <template v-else-if="h5p.playUrl">
+                    <p
+                        v-if="starting"
+                        class="flex items-center justify-center gap-2 p-10 text-sm font-bold text-muted-foreground"
+                    >
+                        <Sparkles
+                            class="size-4 animate-pulse text-emerald-500"
+                        />
+                        Memuat konten interaktif H5P...
+                    </p>
+                    <iframe
+                        ref="frame"
+                        :src="h5p.playUrl"
+                        :title="h5p.originalName ?? 'Aktivitas H5P'"
+                        :sandbox="
+                            h5p.sandboxed
+                                ? 'allow-scripts allow-popups allow-modals allow-forms allow-pointer-lock'
+                                : undefined
+                        "
+                        :allow="
+                            h5p.sandboxed
+                                ? 'fullscreen; autoplay'
+                                : 'fullscreen; autoplay; microphone; camera'
+                        "
+                        allowfullscreen
+                        class="block w-full border-0 bg-white"
+                        :class="{ 'h-0': starting }"
+                        :style="
+                            starting
+                                ? undefined
+                                : { height: `${frameHeight}px` }
+                        "
+                        data-test="h5p-frame"
+                    />
+                </template>
             </div>
 
             <!-- Duolingo-style Tactile Action Bar (Download, Copyright, Learner Report) -->

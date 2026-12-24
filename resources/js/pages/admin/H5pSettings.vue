@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePoll } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     BookmarkCheck,
+    CheckCircle2,
     Code2,
     Download,
     Flame,
@@ -12,8 +13,10 @@ import {
     Sliders,
     Sparkles,
     Trophy,
+    Upload,
     Users,
 } from '@lucide/vue';
+import { computed, watch } from 'vue';
 import AddonController from '@/actions/App/Http/Controllers/Admin/AddonController';
 import H5pSettingsController from '@/actions/App/Http/Controllers/Admin/H5pSettingsController';
 import InputError from '@/components/InputError.vue';
@@ -32,6 +35,17 @@ type GlobalSettings = {
 
 const props = defineProps<{
     settings: GlobalSettings;
+    libraries: {
+        types: Array<{ name: string; title: string; version: string | null }>;
+        progress: {
+            running: boolean;
+            done: number;
+            total: number;
+            current: string | null;
+            failed: string[];
+            error: string | null;
+        };
+    };
     stats: {
         packages: number;
         attempts: number;
@@ -104,6 +118,54 @@ const resumeOptions: Array<{
         desc: 'Content Resume dimatikan secara global di seluruh sekolah.',
     },
 ];
+
+const installedTypes = computed(
+    () => props.libraries.types.filter((type) => type.version !== null).length,
+);
+const missingTypes = computed(() =>
+    props.libraries.types.filter((type) => type.version === null),
+);
+const percent = computed(() =>
+    props.libraries.progress.total > 0
+        ? Math.round(
+              (props.libraries.progress.done / props.libraries.progress.total) *
+                  100,
+          )
+        : 0,
+);
+
+const { start, stop } = usePoll(
+    2000,
+    { only: ['libraries'] },
+    { autoStart: false },
+);
+watch(
+    () => props.libraries.progress.running,
+    (running) => (running ? start() : stop()),
+    { immediate: true },
+);
+
+const uploadForm = useForm({ packages: [] as File[] });
+
+function installLibraries(): void {
+    router.post(
+        H5pSettingsController.installLibraries.url(),
+        {},
+        { preserveScroll: true },
+    );
+}
+
+function uploadLibraries(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    uploadForm.packages = Array.from(input.files ?? []);
+    input.value = '';
+
+    if (uploadForm.packages.length > 0) {
+        uploadForm.post(H5pSettingsController.uploadLibraries.url(), {
+            preserveScroll: true,
+        });
+    }
+}
 
 function submit(): void {
     form.put(H5pSettingsController.update.url(), {
@@ -211,6 +273,139 @@ function submit(): void {
                 >
                     <Users class="size-5" />
                 </span>
+            </div>
+        </section>
+
+        <!-- Content type libraries -->
+        <section
+            class="grid gap-4 rounded-2xl border-2 border-b-4 border-violet-300 bg-background p-5 dark:border-violet-900"
+            data-test="h5p-libraries"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2
+                        class="flex items-center gap-2 text-base font-extrabold"
+                    >
+                        <Puzzle class="size-5 text-violet-500" />
+                        Jenis Permainan &amp; Soal
+                    </h2>
+                    <p class="text-sm text-muted-foreground">
+                        {{ installedTypes }} dari
+                        {{ libraries.types.length }} jenis terpasang. Setelah
+                        terpasang, semuanya bekerja tanpa internet kecuali yang
+                        memutar isi dari situs lain.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    :disabled="libraries.progress.running"
+                    class="inline-flex cursor-pointer items-center gap-2 rounded-2xl border-2 border-b-4 border-violet-600 bg-violet-500 px-4 py-2 text-sm font-extrabold text-white transition-all hover:bg-violet-400 active:translate-y-0.5 active:border-b-2 disabled:opacity-50"
+                    data-test="h5p-install-libraries"
+                    @click="installLibraries"
+                >
+                    <Spinner v-if="libraries.progress.running" />
+                    <Download v-else class="size-4" />
+                    {{
+                        missingTypes.length > 0
+                            ? 'Pasang semua jenis'
+                            : 'Periksa pembaruan'
+                    }}
+                </button>
+            </div>
+
+            <div v-if="libraries.progress.running" class="grid gap-1.5">
+                <div
+                    class="h-3 overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    :aria-valuenow="percent"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                >
+                    <div
+                        class="h-full bg-violet-500 transition-all"
+                        :style="{ width: `${percent}%` }"
+                    />
+                </div>
+                <p class="text-xs text-muted-foreground">
+                    <template v-if="libraries.progress.total > 0">
+                        {{ libraries.progress.done }} dari
+                        {{ libraries.progress.total }} selesai<template
+                            v-if="libraries.progress.current"
+                            >, sedang memasang
+                            {{ libraries.progress.current }}</template
+                        >.
+                    </template>
+                    <template v-else>Menghubungi H5P Hub...</template>
+                    Halaman ini boleh ditutup.
+                </p>
+            </div>
+
+            <p
+                v-if="libraries.progress.error"
+                class="text-sm font-semibold text-destructive"
+            >
+                {{ libraries.progress.error }}
+            </p>
+            <p
+                v-else-if="libraries.progress.failed.length > 0"
+                class="text-sm font-semibold text-destructive"
+            >
+                Gagal dipasang: {{ libraries.progress.failed.join(', ') }}.
+                Tekan tombol di atas untuk mencoba lagi.
+            </p>
+
+            <details class="text-sm">
+                <summary class="cursor-pointer font-bold">
+                    Lihat daftar jenis
+                </summary>
+                <ul class="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-3">
+                    <li
+                        v-for="type in libraries.types"
+                        :key="type.name"
+                        class="flex items-center gap-1.5 text-xs"
+                        :class="{ 'text-muted-foreground': !type.version }"
+                    >
+                        <CheckCircle2
+                            v-if="type.version"
+                            class="size-3.5 shrink-0 text-emerald-600"
+                        />
+                        <span v-else class="size-3.5 shrink-0" />
+                        {{ type.title }}
+                        <span class="text-muted-foreground">{{
+                            type.version ?? 'belum terpasang'
+                        }}</span>
+                    </li>
+                </ul>
+            </details>
+
+            <div class="border-t pt-3">
+                <p class="text-sm font-bold">Server tanpa internet?</p>
+                <p class="text-xs text-muted-foreground">
+                    Unduh contoh paket <code>.h5p</code> dari h5p.org lewat
+                    komputer lain, lalu unggah di sini. Hanya unggah berkas dari
+                    sumber tepercaya, karena isinya berjalan untuk semua
+                    pengguna.
+                </p>
+                <label
+                    class="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-b-4 border-border px-3 py-1.5 text-xs font-bold hover:bg-muted/40"
+                >
+                    <Spinner v-if="uploadForm.processing" />
+                    <Upload v-else class="size-4" />
+                    Unggah pustaka .h5p
+                    <input
+                        type="file"
+                        multiple
+                        accept=".h5p,.zip"
+                        class="sr-only"
+                        :disabled="uploadForm.processing"
+                        data-test="h5p-upload-libraries"
+                        @change="uploadLibraries"
+                    />
+                </label>
+                <InputError
+                    :message="Object.values(uploadForm.errors)[0]"
+                    class="mt-1"
+                />
             </div>
         </section>
 

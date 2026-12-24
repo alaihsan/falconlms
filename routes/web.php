@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\Addons\AttendanceController;
 use App\Http\Controllers\Addons\H5pController;
+use App\Http\Controllers\Addons\H5pEditorController;
 use App\Http\Controllers\Addons\H5pLiveController;
+use App\Http\Controllers\Addons\H5pPlayerController;
 use App\Http\Controllers\Addons\H5pReportController;
 use App\Http\Controllers\Addons\H5pStudentAuthoringController;
 use App\Http\Controllers\Admin\AddonController;
@@ -141,6 +143,15 @@ Route::middleware('auth')->group(function () {
             Route::post('kelas/{course}/karya-h5p', [H5pStudentAuthoringController::class, 'store'])->name('courses.h5p.student.store');
 
             Route::prefix('h5p')->name('h5p.')->group(function () {
+                Route::prefix('studio')->name('studio.')->controller(H5pEditorController::class)->group(function () {
+                    Route::get('editor', 'show')->name('editor');
+                    Route::match(['get', 'post'], 'ajax/libraries', 'libraries')->name('libraries');
+                    Route::post('ajax/translations', 'translations')->name('translations');
+                    Route::post('ajax/files', 'upload')->middleware('throttle:120,1')->name('upload');
+                    Route::get('berkas/{path}', 'draft')->where('path', '.*')->name('draft');
+                });
+
+                Route::get('{item}/putar', [H5pPlayerController::class, 'show'])->name('play');
                 Route::get('{item}/berkas/{path}', [H5pController::class, 'asset'])->where('path', '.*')->name('asset');
                 Route::get('{item}/unduh', [H5pController::class, 'download'])->name('download');
                 Route::get('{item}/state', [H5pController::class, 'getState'])->name('state.get');
@@ -188,6 +199,8 @@ Route::middleware('auth')->group(function () {
             Route::delete('pengaya/{addon}', [AddonController::class, 'uninstall'])->name('addons.uninstall');
             Route::get('pengaya/h5p', [H5pSettingsController::class, 'edit'])->name('addons.h5p.edit');
             Route::put('pengaya/h5p', [H5pSettingsController::class, 'update'])->name('addons.h5p.update');
+            Route::post('pengaya/h5p/pustaka', [H5pSettingsController::class, 'installLibraries'])->name('addons.h5p.libraries.install');
+            Route::post('pengaya/h5p/pustaka/unggah', [H5pSettingsController::class, 'uploadLibraries'])->name('addons.h5p.libraries.upload');
             Route::get('pengaturan', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::put('pengaturan', [SettingsController::class, 'update'])->name('settings.update');
             Route::get('pengaturan/periksa-domain', [SettingsController::class, 'check'])->middleware('throttle:20,1')->name('settings.check');

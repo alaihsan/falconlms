@@ -6,6 +6,10 @@ use App\Actions\Content\SaveItem;
 use App\Addons\AddonManager;
 use App\Addons\H5p\H5pAddon;
 use App\Addons\H5p\H5pSettings;
+use App\Addons\H5p\Library\ContentTypes;
+use App\Addons\H5p\Library\LibraryStore;
+use App\Addons\H5p\Library\PackageExporter;
+use App\Addons\H5p\Library\PlayerPage;
 use App\Enums\ItemType;
 use App\Enums\SubmissionStatus;
 use App\Http\Controllers\Controller;
@@ -64,6 +68,7 @@ class ItemController extends Controller
             'topics' => $this->topics($space),
             'item' => null,
             'h5pDefaults' => $data['type'] === ItemType::H5p->value ? H5pSettings::effective(null) : null,
+            'h5pTypes' => $data['type'] === ItemType::H5p->value ? ContentTypes::catalog(LibraryStore::shared()) : [],
             'context' => CreationContext::forPlace($space, $request->user(), $folder, $topic)->toArray(),
             'cancelUrl' => $space->isCourse()
                 ? route('courses.classwork', $space)
@@ -171,12 +176,14 @@ class ItemController extends Controller
             $props['h5p'] = [
                 'installed' => $installed,
                 'hasPackage' => $package !== null,
-                'mainLibrary' => $package?->main_library,
+                'mainLibrary' => $package?->main_library === null ? null : ContentTypes::title($package->main_library),
                 'originalName' => $package?->original_name,
-                'baseUrl' => $installed && $package !== null ? url("/h5p/{$item->id}/berkas") : null,
+                'playUrl' => $installed && $package !== null && ! $isStudio ? PlayerPage::url($item, $package) : null,
+                'sandboxed' => $package !== null && ! PlayerPage::usesSharedLibraries($package),
                 'xapiUrl' => $installed && $space->isCourse() && ! $canManage && ! $studentAuthored ? route('h5p.xapi', $item) : null,
                 'stateUrl' => $installed && $effective['resume_enabled'] ? route('h5p.state.get', $item) : null,
-                'downloadUrl' => $installed && $package?->archive_path !== null && ($effective['allow_download'] || $canManage)
+                'downloadUrl' => $installed && $package !== null && ($effective['allow_download'] || $canManage)
+                    && (new PackageExporter(LibraryStore::shared()))->canExport($package)
                     ? route('h5p.download', $item)
                     : null,
                 'reportUrl' => $installed && $canManage && $space->isCourse() && ! $studentAuthored
@@ -243,6 +250,8 @@ class ItemController extends Controller
             'topics' => $this->topics($space),
             'h5pDefaults' => $item->isH5p() ? H5pSettings::effective($item->h5pPackage) : null,
             'h5pStudio' => $h5pStudio,
+            'h5pTypes' => $item->isH5p() ? ContentTypes::catalog(LibraryStore::shared()) : [],
+            'h5pEditable' => $item->h5pPackage !== null && PlayerPage::usesSharedLibraries($item->h5pPackage),
             'item' => [
                 'id' => $item->id,
                 'title' => $item->title,
@@ -255,7 +264,7 @@ class ItemController extends Controller
                 'isScheduled' => $item->isScheduled(),
                 'attachments' => $item->attachments->map->toPayload()->values(),
                 'h5pName' => $item->h5pPackage?->original_name,
-                'h5pLibrary' => $item->h5pPackage?->main_library,
+                'h5pLibrary' => $item->h5pPackage?->main_library === null ? null : ContentTypes::title($item->h5pPackage->main_library),
             ],
             'cancelUrl' => route('items.show', $item),
             'context' => CreationContext::forItem($item, $request->user())->toArray(),

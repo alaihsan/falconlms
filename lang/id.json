@@ -99,5 +99,10 @@
     "The h5p.json manifest is invalid.": "Manifest h5p.json tidak valid.",
     "The H5P package contains unsafe file paths.": "Paket H5P mengandung jalur berkas yang tidak aman.",
     "The H5P package is too large when extracted.": "Ukuran paket H5P setelah diekstrak terlalu besar.",
-    "The H5P package contains unsupported executable files.": "Paket H5P mengandung berkas eksekusi yang tidak diizinkan."
+    "The H5P package contains unsupported executable files.": "Paket H5P mengandung berkas eksekusi yang tidak diizinkan.",
+    ":count H5P libraries installed.": ":count pustaka H5P terpasang.",
+    "All libraries in this file were already installed.": "Semua pustaka di berkas ini sudah terpasang.",
+    "The H5P package contains unsafe file paths or is too large.": "Paket H5P mengandung jalur berkas yang tidak aman atau terlalu besar.",
+    "This archive is missing content/content.json.": "Arsip ini tidak memiliki berkas content/content.json.",
+    "This package needs H5P libraries that are not installed: :names. Ask the administrator to install them in Add-ons › H5P.": "Paket ini membutuhkan pustaka H5P yang belum terpasang: :names. Minta admin memasangnya di Pengaya › H5P."
 }

@@ -23,22 +23,31 @@ class SecurityHeaders
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
-        $headers = $response->headers;
 
-        $headers->set('X-Frame-Options', 'SAMEORIGIN', false);
-        $headers->set('X-Content-Type-Options', 'nosniff', false);
-        $headers->set('Referrer-Policy', 'same-origin', false);
-        $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()', false);
+        $this->add($response, 'X-Frame-Options', 'SAMEORIGIN');
+        $this->add($response, 'X-Content-Type-Options', 'nosniff');
+        $this->add($response, 'Referrer-Policy', 'same-origin');
+        $this->add($response, 'Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
 
         if (app()->isProduction()) {
             // File downloads set their own, stricter policy (see AttachmentController).
-            $headers->set('Content-Security-Policy', self::CONTENT_SECURITY_POLICY, false);
+            $this->add($response, 'Content-Security-Policy', self::CONTENT_SECURITY_POLICY);
 
             if ($request->isSecure()) {
-                $headers->set('Strict-Transport-Security', 'max-age=31536000', false);
+                $this->add($response, 'Strict-Transport-Security', 'max-age=31536000');
             }
         }
 
         return $response;
+    }
+
+    /**
+     * A page's own header wins. Sending both would apply the strictest mix of the two.
+     */
+    private function add(Response $response, string $name, string $value): void
+    {
+        if (! $response->headers->has($name)) {
+            $response->headers->set($name, $value);
+        }
     }
 }

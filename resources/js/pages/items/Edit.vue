@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { Paperclip, Plus, Sparkles, Upload, X } from '@lucide/vue';
+import { LayoutGrid, Paperclip, Plus, Sparkles, Upload, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import H5pEditorController from '@/actions/App/Http/Controllers/Addons/H5pEditorController';
 import ItemController from '@/actions/App/Http/Controllers/Content/ItemController';
 import AttachmentList from '@/components/content/AttachmentList.vue';
+import H5pEditorFrame from '@/components/content/H5pEditorFrame.vue';
+import type { H5pContent } from '@/components/content/H5pEditorFrame.vue';
 import type { H5pEffectiveSettings } from '@/components/content/H5pPlayer.vue';
 import H5pStudioEditor from '@/components/content/H5pStudioEditor.vue';
 import type {
     StudioPayload,
     StudioType,
 } from '@/components/content/H5pStudioEditor.vue';
+import H5pTypePicker from '@/components/content/H5pTypePicker.vue';
+import type { H5pType } from '@/components/content/H5pTypePicker.vue';
 import RichEditor from '@/components/content/RichEditor.vue';
 import InputError from '@/components/InputError.vue';
 import DestinationPicker from '@/components/new/DestinationPicker.vue';
@@ -17,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { UnfinishedError } from '@/lib/h5p';
 import type {
     Attachment,
     Destination,
@@ -37,6 +43,9 @@ const props = defineProps<{
     topics: Topic[];
     h5pDefaults?: H5pEffectiveSettings | null;
     h5pStudio?: { type: StudioType; data: Record<string, unknown> } | null;
+    h5pTypes?: H5pType[];
+    /** The activity can be opened in the full editor. */
+    h5pEditable?: boolean;
     item: {
         id: number;
         title: string;
@@ -80,9 +89,64 @@ const resumeLocked = computed(
         props.h5pDefaults?.resume_mode === 'never',
 );
 
-const h5pSource = ref<'studio' | 'upload'>(
-    props.mode === 'edit' && !props.h5pStudio ? 'upload' : 'studio',
+const hasH5pTypes = computed(() =>
+    (props.h5pTypes ?? []).some((type) => type.library !== null),
 );
+const h5pSource = ref<'editor' | 'studio' | 'upload'>(
+    props.h5pStudio
+        ? 'studio'
+        : props.h5pEditable || (props.mode === 'create' && hasH5pTypes.value)
+          ? 'editor'
+          : props.mode === 'create'
+            ? 'studio'
+            : 'upload',
+);
+const h5pSources = [
+    {
+        id: 'editor',
+        label: 'Semua Jenis',
+        icon: LayoutGrid,
+        active: 'border-violet-600 bg-violet-500 text-white',
+    },
+    {
+        id: 'studio',
+        label: 'Buat Cepat',
+        icon: Sparkles,
+        active: 'border-emerald-600 bg-emerald-500 text-white',
+    },
+    {
+        id: 'upload',
+        label: 'Unggah .h5p',
+        icon: Upload,
+        active: 'border-sky-600 bg-sky-500 text-white',
+    },
+] as const;
+
+const h5pType = ref<H5pType | null>(null);
+const editExisting = ref(props.h5pEditable === true && !props.h5pStudio);
+const h5pEditorUrl = computed(() => {
+    if (h5pType.value?.library) {
+        return H5pEditorController.show.url({
+            query: { library: h5pType.value.library },
+        });
+    }
+
+    return editExisting.value && props.item
+        ? H5pEditorController.show.url({ query: { item: props.item.id } })
+        : null;
+});
+const h5pEditor = ref<InstanceType<typeof H5pEditorFrame> | null>(null);
+const h5pError = ref('');
+const collecting = ref(false);
+
+function changeH5pType(): void {
+    if (window.confirm('Ganti jenis? Isi yang belum disimpan akan hilang.')) {
+        h5pType.value = null;
+        editExisting.value = false;
+        h5pError.value = '';
+    }
+}
+
 const studioPayload = ref<StudioPayload | null>(null);
 
 const form = useForm({
@@ -177,7 +241,58 @@ function serializedStudioPayload(): string | undefined {
     return JSON.stringify(studioPayload.value);
 }
 
-function submit(publish: boolean): void {
+async function submit(publish: boolean): Promise<void> {
+    if (collecting.value || form.processing) {
+        return;
+    }
+
+    let content: H5pContent | undefined;
+    h5pError.value = '';
+
+    if (props.type === 'h5p' && h5pSource.value === 'editor') {
+        if (h5pEditor.value) {
+            collecting.value = true;
+
+            try {
+                // A draft may be unfinished, what students see may not.
+                content = await h5pEditor.value.collect(
+                    isCourse.value && !publish,
+                );
+            } catch (error) {
+                h5pError.value =
+                    error instanceof UnfinishedError
+                        ? 'Lengkapi kolom yang bertanda merah.'
+                        : error instanceof Error
+                          ? error.message
+                          : String(error);
+
+                if (
+                    !(error instanceof UnfinishedError) ||
+                    !window.confirm(
+                        'Masih ada kolom wajib yang kosong (bertanda merah). Tetap simpan?',
+                    )
+                ) {
+                    return;
+                }
+
+                try {
+                    content = await h5pEditor.value.collect(true);
+                    h5pError.value = '';
+                } catch (retryError) {
+                    h5pError.value = String(retryError);
+
+                    return;
+                }
+            } finally {
+                collecting.value = false;
+            }
+        } else if (props.mode === 'create' || !props.h5pStudio) {
+            h5pError.value = 'Pilih jenis aktivitasnya dulu.';
+
+            return;
+        }
+    }
+
     form.publish = publish;
 
     if (props.mode === 'create') {
@@ -191,6 +306,7 @@ function submit(publish: boolean): void {
                     ? data.h5p_file
                     : undefined,
             h5p_studio: serializedStudioPayload(),
+            h5p_content: content,
             h5p_settings: normalizedH5pSettings(data.h5p_settings),
             folder_id: inCourse ? undefined : (target.folder?.id ?? null),
             topic_id: inCourse ? (target.topic?.id ?? null) : undefined,
@@ -210,6 +326,7 @@ function submit(publish: boolean): void {
                     ? data.h5p_file
                     : undefined,
             h5p_studio: serializedStudioPayload(),
+            h5p_content: content,
             h5p_settings: normalizedH5pSettings(data.h5p_settings),
             scheduled_at:
                 isCourse.value && !publish
@@ -281,35 +398,71 @@ function submit(publish: boolean): void {
 
         <template v-else>
             <div v-if="type === 'h5p'" class="grid gap-3">
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-3 gap-2">
                     <button
+                        v-for="source in h5pSources"
+                        :key="source.id"
                         type="button"
-                        class="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-b-4 px-4 py-2.5 text-xs font-extrabold transition-all active:translate-y-0.5 active:border-b-2"
+                        class="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-b-4 px-2 py-2.5 text-xs font-extrabold transition-all active:translate-y-0.5 active:border-b-2"
                         :class="
-                            h5pSource === 'studio'
-                                ? 'border-emerald-600 bg-emerald-500 text-white'
+                            h5pSource === source.id
+                                ? source.active
                                 : 'border-border bg-background text-muted-foreground hover:bg-muted/40'
                         "
-                        data-test="h5p-source-studio"
-                        @click="h5pSource = 'studio'"
+                        :data-test="`h5p-source-${source.id}`"
+                        @click="h5pSource = source.id"
                     >
-                        <Sparkles class="size-4" />
-                        Buat di Studio H5P
+                        <component :is="source.icon" class="size-4 shrink-0" />
+                        {{ source.label }}
                     </button>
-                    <button
-                        type="button"
-                        class="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-b-4 px-4 py-2.5 text-xs font-extrabold transition-all active:translate-y-0.5 active:border-b-2"
-                        :class="
-                            h5pSource === 'upload'
-                                ? 'border-sky-600 bg-sky-500 text-white'
-                                : 'border-border bg-background text-muted-foreground hover:bg-muted/40'
+                </div>
+
+                <!-- Kept alive, so switching tabs never loses work. -->
+                <div v-show="h5pSource === 'editor'" class="grid gap-3">
+                    <template v-if="h5pEditorUrl">
+                        <div class="flex items-center justify-between gap-3">
+                            <p class="text-sm font-bold">
+                                {{ h5pType?.title ?? item?.h5pLibrary }}
+                            </p>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                data-test="h5p-change-type"
+                                @click="changeH5pType"
+                            >
+                                Ganti jenis
+                            </Button>
+                        </div>
+                        <H5pEditorFrame
+                            ref="h5pEditor"
+                            :key="h5pEditorUrl"
+                            :src="h5pEditorUrl"
+                            :title="form.title"
+                        />
+                    </template>
+                    <H5pTypePicker
+                        v-else-if="hasH5pTypes"
+                        :types="h5pTypes ?? []"
+                        @select="(type) => (h5pType = type)"
+                    />
+                    <p
+                        v-else
+                        class="rounded-2xl border-2 border-dashed p-6 text-center text-sm text-muted-foreground"
+                    >
+                        Pustaka jenis H5P belum terpasang di server ini. Minta
+                        admin memasangnya di Pengaya → H5P. Sementara itu,
+                        gunakan Buat Cepat.
+                    </p>
+                    <InputError
+                        :message="
+                            h5pError ||
+                            Object.entries(form.errors).find(([key]) =>
+                                key.startsWith('h5p_content'),
+                            )?.[1]
                         "
-                        data-test="h5p-source-upload"
-                        @click="h5pSource = 'upload'"
-                    >
-                        <Upload class="size-4" />
-                        Unggah File .h5p
-                    </button>
+                        data-test="h5p-error"
+                    />
                 </div>
 
                 <div v-if="h5pSource === 'studio'" class="grid gap-2">
@@ -321,7 +474,7 @@ function submit(publish: boolean): void {
                 </div>
 
                 <div
-                    v-else
+                    v-if="h5pSource === 'upload'"
                     class="grid gap-2 rounded-2xl border-2 border-b-4 border-sky-200 bg-sky-50/40 p-4 dark:border-sky-900 dark:bg-sky-950/20"
                 >
                     <Label for="h5p_file">Paket H5P (.h5p)</Label>
@@ -687,7 +840,7 @@ function submit(publish: boolean): void {
                 <Button
                     type="button"
                     variant="outline"
-                    :disabled="form.processing"
+                    :disabled="form.processing || collecting"
                     data-test="save-draft"
                     @click="submit(false)"
                 >
@@ -695,7 +848,7 @@ function submit(publish: boolean): void {
                 </Button>
                 <Button
                     type="button"
-                    :disabled="form.processing"
+                    :disabled="form.processing || collecting"
                     data-test="publish"
                     @click="submit(true)"
                 >
@@ -705,7 +858,7 @@ function submit(publish: boolean): void {
             <Button
                 v-else
                 type="submit"
-                :disabled="form.processing"
+                :disabled="form.processing || collecting"
                 data-test="save"
             >
                 <Spinner v-if="form.processing" /> Simpan

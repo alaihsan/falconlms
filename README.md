@@ -116,3 +116,16 @@ membuat paket, dan berhenti jika ada yang gagal.
 Server sekolah tidak terhubung ke internet. Paket rilis dibuat di komputer yang punya internet dengan
 `scripts/build-release.sh`, lalu dipasang di server dengan `scripts/install-release.sh`.
 Lihat [docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md).
+
+## Pustaka H5P
+
+Pengaya H5P memakai inti dan editor resmi H5P (`h5p/h5p-core`, `h5p/h5p-editor`) yang berlisensi **GPL-3.0**. Pustaka
+jenis konten diunduh dari H5P Hub ke `storage/app/private/h5p/libraries` dan membawa lisensinya masing-masing
+(umumnya MIT). Untuk server tanpa internet, pasang dari berkas:
+
+```bash
+php artisan falcon:h5p-libraries                # unduh semua jenis resmi dari H5P Hub
+php artisan falcon:h5p-libraries ~/h5p/*.h5p    # ambil pustaka dari berkas .h5p
+```
+
+Terjemahan editor ada di `resources/h5p/id.json` (teks Inggris → Indonesia).

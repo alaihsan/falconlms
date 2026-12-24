@@ -4,6 +4,11 @@ namespace App\Http\Controllers\Addons;
 
 use App\Actions\Submissions\SubmissionWorkflow;
 use App\Addons\H5p\H5pSettings;
+use App\Addons\H5p\H5pStudioBuilder;
+use App\Addons\H5p\Library\AssetResponse;
+use App\Addons\H5p\Library\LibraryStore;
+use App\Addons\H5p\Library\PackageExporter;
+use App\Addons\H5p\Library\PackageFiles;
 use App\Enums\ItemType;
 use App\Enums\MemberRole;
 use App\Enums\SubmissionStatus;
@@ -15,43 +20,22 @@ use App\Models\Item;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Serves extracted H5P package assets securely, handles Content Resume state,
+ * Serves the media of H5P content securely, handles Content Resume state,
  * allows .h5p archive download for reuse, and records xAPI attempts/answers
  * into Drill-Down Reports and the Gradebook.
  */
 class H5pController extends Controller
 {
-    /** @var array<string, string> */
-    private const array MIME_TYPES = [
-        'json' => 'application/json; charset=UTF-8',
-        'js' => 'application/javascript; charset=UTF-8',
-        'css' => 'text/css; charset=UTF-8',
-        'html' => 'text/html; charset=UTF-8',
-        'svg' => 'image/svg+xml',
-        'png' => 'image/png',
-        'jpg' => 'image/jpeg',
-        'jpeg' => 'image/jpeg',
-        'gif' => 'image/gif',
-        'webp' => 'image/webp',
-        'mp4' => 'video/mp4',
-        'webm' => 'video/webm',
-        'mp3' => 'audio/mpeg',
-        'wav' => 'audio/wav',
-        'ogg' => 'audio/ogg',
-        'woff' => 'font/woff',
-        'woff2' => 'font/woff2',
-        'ttf' => 'font/ttf',
-        'eot' => 'application/vnd.ms-fontobject',
-    ];
-
     /**
-     * Serve one file from an extracted H5P package after checking access.
+     * Serve the media of a content after checking access. Programs are never
+     * served here, because this address shares the session of the reader.
      */
     public function asset(Item $item, string $path): BinaryFileResponse
     {
@@ -60,64 +44,41 @@ class H5pController extends Controller
         $package = $item->h5pPackage;
         abort_if($item->type !== ItemType::H5p || $package === null, 404);
 
-        $clean = ltrim($path, '/');
-        abort_if(
-            $clean === ''
-            || str_contains($clean, '..')
-            || str_contains($clean, '\\')
-            || str_contains($clean, "\0"),
-            404,
+        return AssetResponse::make(
+            Storage::disk('local')->path($package->storage_dir),
+            $path,
+            PackageFiles::CONTENT,
+            'private, max-age=3600',
         );
-
-        $disk = Storage::disk('local');
-        $baseDir = realpath($disk->path($package->storage_dir));
-        $target = realpath($disk->path($package->storage_dir.'/'.$clean));
-
-        abort_if(
-            $baseDir === false
-            || $target === false
-            || ! is_file($target)
-            || ! str_starts_with($target, $baseDir.DIRECTORY_SEPARATOR),
-            404,
-        );
-
-        $ext = strtolower(pathinfo($target, PATHINFO_EXTENSION));
-        $mime = self::MIME_TYPES[$ext] ?? (mime_content_type($target) ?: 'application/octet-stream');
-
-        return response()->file($target, [
-            'Content-Type' => $mime,
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, max-age=3600',
-        ]);
     }
 
     /**
-     * Download the original .h5p archive for reuse when enabled.
+     * Download the activity as an .h5p file for reuse when enabled.
      */
     public function download(Request $request, Item $item): BinaryFileResponse
     {
         Gate::authorize('view', $item);
 
         $package = $item->h5pPackage;
-        abort_if($item->type !== ItemType::H5p || $package === null || $package->archive_path === null, 404);
+        abort_if($item->type !== ItemType::H5p || $package === null, 404);
 
         /** @var User $user */
         $user = $request->user();
-        $settings = H5pSettings::effective($package);
+        abort_unless(H5pSettings::effective($package)['allow_download'] || $user->can('update', $item), 403);
 
-        abort_unless($settings['allow_download'] || $user->can('update', $item), 403);
+        $exporter = new PackageExporter(LibraryStore::shared());
+        abort_unless($exporter->canExport($package), 404);
+        $headers = ['Content-Type' => 'application/zip', 'X-Content-Type-Options' => 'nosniff'];
 
-        $disk = Storage::disk('local');
-        abort_unless($disk->exists($package->archive_path), 404);
+        if ($package->archive_path !== null && ! H5pStudioBuilder::isStudio($package)) {
+            abort_unless(Storage::disk('local')->exists($package->archive_path), 404);
 
-        return response()->download(
-            $disk->path($package->archive_path),
-            $package->original_name,
-            [
-                'Content-Type' => 'application/zip',
-                'X-Content-Type-Options' => 'nosniff',
-            ],
-        );
+            return response()->download(Storage::disk('local')->path($package->archive_path), $package->original_name, $headers);
+        }
+
+        return response()
+            ->download($exporter->export($package), $package->original_name, $headers)
+            ->deleteFileAfterSend();
     }
 
     /**
@@ -236,6 +197,18 @@ class H5pController extends Controller
             'answers.*.is_correct' => ['nullable', 'boolean'],
         ]);
 
+        // One at a time per student, so the attempts are counted correctly.
+        return Cache::lock("h5p:attempt:{$item->id}:{$user->id}", 30)->block(
+            10,
+            fn (): JsonResponse => $this->recordAttempt($item, $user, $data, $workflow),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function recordAttempt(Item $item, User $user, array $data, SubmissionWorkflow $workflow): JsonResponse
+    {
         $settings = H5pSettings::effective($item->h5pPackage);
         $existingCount = H5pAttempt::query()
             ->where('item_id', $item->id)

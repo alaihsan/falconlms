@@ -5,6 +5,8 @@ namespace App\Actions\Content;
 use App\Addons\H5p\H5pExtractor;
 use App\Addons\H5p\H5pSettings;
 use App\Addons\H5p\H5pStudioBuilder;
+use App\Addons\H5p\Library\ContentWriter;
+use App\Addons\H5p\Library\LibraryStore;
 use App\Enums\ItemType;
 use App\Models\Folder;
 use App\Models\H5pPackage;
@@ -26,8 +28,8 @@ use Illuminate\Validation\ValidationException;
  * Creates and updates materials, assignments, H5P packages and links from the editor.
  *
  * $data is the validated request (see SaveItemRequest): title, body, url,
- * due_at, max_points, publish, scheduled_at, h5p_file, h5p_studio, files,
- * links, remove_attachments and also_save_to_library.
+ * due_at, max_points, publish, scheduled_at, h5p_content, h5p_file, h5p_studio,
+ * files, links, remove_attachments and also_save_to_library.
  */
 class SaveItem
 {
@@ -90,7 +92,7 @@ class SaveItem
         $space = $item->space;
         $wasPublished = $item->isPublished();
         $h5pMeta = $item->isH5p()
-            ? $this->resolveH5pPackage($data, $user)
+            ? $this->resolveH5pPackage($data, $user, $item)
             : null;
 
         DB::transaction(function () use ($item, $space, $user, $data, $topic, $h5pMeta) {
@@ -199,10 +201,19 @@ class SaveItem
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{main_library: string, title: string|null, storage_dir: string, archive_path: string, original_name: string, size: int, metadata: array<string, mixed>}|null
+     * @return array{main_library: string, title: string|null, storage_dir: string, archive_path: string|null, original_name: string, size: int, metadata: array<string, mixed>}|null
      */
-    private function resolveH5pPackage(array $data, User $user): ?array
+    private function resolveH5pPackage(array $data, User $user, ?Item $item = null): ?array
     {
+        $title = isset($data['title']) && is_scalar($data['title']) ? (string) $data['title'] : 'Aktivitas H5P';
+
+        if (isset($data['h5p_content']) && is_array($data['h5p_content'])) {
+            /** @var array{library: string, params: string} $content */
+            $content = $data['h5p_content'];
+
+            return (new ContentWriter(LibraryStore::shared()))->fromEditor($title, $content, $user, $item);
+        }
+
         if (isset($data['h5p_file']) && $data['h5p_file'] instanceof UploadedFile) {
             return H5pExtractor::extract($data['h5p_file']);
         }
@@ -216,8 +227,6 @@ class SaveItem
                 ]);
             }
 
-            $title = isset($data['title']) && is_scalar($data['title']) ? (string) $data['title'] : 'Aktivitas H5P';
-
             return H5pStudioBuilder::build($title, $decoded, $user);
         }
 
@@ -225,7 +234,7 @@ class SaveItem
     }
 
     /**
-     * @param  array{main_library: string, title: string|null, storage_dir: string, archive_path: string, original_name: string, size: int, metadata: array<string, mixed>}  $meta
+     * @param  array{main_library: string, title: string|null, storage_dir: string, archive_path: string|null, original_name: string, size: int, metadata: array<string, mixed>}  $meta
      * @param  array<string, mixed>|null  $settings
      */
     private function saveH5pPackage(Item $item, array $meta, ?array $settings = null): void
