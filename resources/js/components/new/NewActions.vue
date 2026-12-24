@@ -10,6 +10,7 @@ import MemberController from '@/actions/App/Http/Controllers/Courses/MemberContr
 import PostController from '@/actions/App/Http/Controllers/Courses/PostController';
 import TopicController from '@/actions/App/Http/Controllers/Courses/TopicController';
 import DestinationPicker from '@/components/new/DestinationPicker.vue';
+import EventDialog from '@/components/new/EventDialog.vue';
 import FormDialog from '@/components/new/FormDialog.vue';
 import KolibriDialog from '@/components/new/KolibriDialog.vue';
 import LibraryImportDialog from '@/components/new/LibraryImportDialog.vue';
@@ -276,6 +277,7 @@ function onPicked(event: Event, withPaths: boolean): void {
         @update:open="setOpen"
     />
 
+    <EventDialog v-if="isOpen('event')" :open="true" @update:open="setOpen" />
     <UploadDialog />
     <TemporaryPasswordDialog />
 </template>

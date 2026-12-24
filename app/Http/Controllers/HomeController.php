@@ -7,8 +7,10 @@ use App\Models\Item;
 use App\Models\Space;
 use App\Models\SpaceMember;
 use App\Models\User;
+use App\Support\CalendarFeed;
 use App\Support\CreationContext;
 use App\Support\Payload;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -34,6 +36,14 @@ class HomeController extends Controller
                 ->map(fn (Space $course) => Payload::course($course) + ['role' => $roles->get($course->id)?->value])
                 ->values(),
         ];
+
+        // The coming week; of the weekly lessons only today's.
+        $today = CarbonImmutable::today();
+        $props['agenda'] = array_slice(array_values(array_filter(
+            (new CalendarFeed($user))->between($today, $today->addDays(6)),
+            fn (array $entry) => $entry['kind'] !== 'lesson' || $entry['date'] === $today->format('Y-m-d'),
+        )), 0, 10);
+        $props['today'] = $today->format('Y-m-d');
 
         if ($user->hasRole(Role::Teacher)) {
             $props['recent'] = Item::query()

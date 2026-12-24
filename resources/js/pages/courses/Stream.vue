@@ -3,17 +3,19 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { Megaphone, Trash2 } from '@lucide/vue';
 import CommentController from '@/actions/App/Http/Controllers/Courses/CommentController';
 import PostController from '@/actions/App/Http/Controllers/Courses/PostController';
+import AgendaList from '@/components/content/AgendaList.vue';
 import CommentThread from '@/components/content/CommentThread.vue';
 import CourseHeader from '@/components/content/CourseHeader.vue';
 import ItemIcon from '@/components/content/ItemIcon.vue';
 import { useNewActions } from '@/composables/useNewActions';
 import { formatDateTime } from '@/lib/format';
+import { calendar } from '@/routes';
 import { show as itemShow } from '@/routes/items';
 import type {
+    CalendarEntry,
     CommentItem,
     CourseHeader as Course,
     CreationContext,
-    ItemSummary,
     ItemType,
 } from '@/types';
 
@@ -40,7 +42,7 @@ defineProps<{
     course: Course;
     context: CreationContext;
     feed: FeedEntry[];
-    upcoming: ItemSummary[];
+    agenda: CalendarEntry[];
 }>();
 
 const { run } = useNewActions();
@@ -58,27 +60,21 @@ function deletePost(id: number): void {
     <CourseHeader :course="course" />
 
     <div
-        class="mx-auto grid w-full max-w-5xl gap-6 p-6 md:grid-cols-[14rem_1fr]"
+        class="mx-auto grid w-full max-w-5xl gap-6 p-6 md:grid-cols-[17rem_1fr]"
     >
         <aside class="grid content-start gap-2 rounded-2xl border p-4">
-            <h2 class="text-sm font-medium">Tugas mendatang</h2>
-            <p
-                v-if="upcoming.length === 0"
-                class="text-sm text-muted-foreground"
-            >
-                Tidak ada tugas yang segera jatuh tempo.
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-medium">Mendatang</h2>
+                <Link
+                    :href="calendar({ query: { kelas: course.id } })"
+                    class="text-xs text-primary hover:underline"
+                    >Kalender</Link
+                >
+            </div>
+            <p v-if="agenda.length === 0" class="text-sm text-muted-foreground">
+                Tidak ada agenda dalam dua minggu ke depan.
             </p>
-            <Link
-                v-for="item in upcoming"
-                :key="item.id"
-                :href="itemShow(item.id)"
-                class="text-sm hover:underline"
-            >
-                <span class="block text-xs text-muted-foreground">{{
-                    formatDateTime(item.dueAt)
-                }}</span>
-                {{ item.title }}
-            </Link>
+            <AgendaList :entries="agenda" grouped hide-course />
         </aside>
 
         <section class="grid content-start gap-3">

@@ -11,16 +11,22 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CourseController from '@/actions/App/Http/Controllers/Courses/CourseController';
+import AgendaList from '@/components/content/AgendaList.vue';
 import ItemIcon from '@/components/content/ItemIcon.vue';
 import { Button } from '@/components/ui/button';
 import { useNewActions } from '@/composables/useNewActions';
 import { formatDate } from '@/lib/format';
-import { home } from '@/routes';
+import { calendar, home } from '@/routes';
 import { index as users } from '@/routes/admin/users';
 import { show as courseShow } from '@/routes/courses';
 import { show as itemShow } from '@/routes/items';
 import { show as library } from '@/routes/library';
-import type { CourseSummary, CreationContext, ItemSummary } from '@/types';
+import type {
+    CalendarEntry,
+    CourseSummary,
+    CreationContext,
+    ItemSummary,
+} from '@/types';
 
 defineOptions({
     layout: {
@@ -34,6 +40,8 @@ defineProps<{
     archivedCourses?: (CourseSummary & {
         role: 'teacher' | 'student' | null;
     })[];
+    agenda: CalendarEntry[];
+    today: string;
     recent?: ItemSummary[];
     stats?: { teachers: number; students: number; courses: number };
 }>();
@@ -97,6 +105,23 @@ const banners = [
                     <Upload /> Impor CSV
                 </Button>
             </div>
+        </section>
+
+        <!-- The coming week -->
+        <section
+            v-if="agenda.length > 0"
+            class="grid gap-3 rounded-2xl border p-4"
+            data-test="home-agenda"
+        >
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-lg font-medium">Minggu ini</h2>
+                <Link
+                    :href="calendar()"
+                    class="text-sm text-primary hover:underline"
+                    >Buka kalender</Link
+                >
+            </div>
+            <AgendaList :entries="agenda" grouped :today="today" />
         </section>
 
         <!-- Classes -->

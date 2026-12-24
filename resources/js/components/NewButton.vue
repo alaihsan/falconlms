@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/vue3';
 import {
     Bird,
     BookOpenText,
+    CalendarPlus,
     ClipboardList,
     FileUp,
     FolderPlus,
@@ -46,6 +47,7 @@ const MENU: Record<NewMenuItem, { label: string; icon: LucideIcon }> = {
     from_library: { label: 'Dari Pustaka…', icon: Library },
     from_kolibri: { label: 'Dari Kolibri…', icon: Bird },
     announcement: { label: 'Pengumuman', icon: Megaphone },
+    event: { label: 'Acara kalender', icon: CalendarPlus },
     add_members: { label: 'Tambah anggota', icon: UserPlus },
     course: { label: 'Kelas baru', icon: GraduationCap },
     join_course: { label: 'Gabung kelas', icon: LogIn },
@@ -54,7 +56,7 @@ const MENU: Record<NewMenuItem, { label: string; icon: LucideIcon }> = {
 };
 
 const GROUPS: NewMenuItem[][] = [
-    ['announcement'],
+    ['announcement', 'event'],
     ['folder', 'topic'],
     ['upload', 'upload_folder'],
     ['material', 'assignment', 'h5p', 'link'],
@@ -66,6 +68,7 @@ const GROUPS: NewMenuItem[][] = [
 
 // Entries that do not save into the current space.
 const NOT_SAVED_HERE: NewMenuItem[] = [
+    'event',
     'course',
     'join_course',
     'user',

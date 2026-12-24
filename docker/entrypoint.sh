@@ -21,6 +21,9 @@ case "${1:-web}" in
     queue)
         exec php artisan queue:work --sleep=1 --tries=3 --max-time=3600
         ;;
+    scheduler)
+        exec php artisan schedule:work
+        ;;
     *)
         exec "$@"
         ;;

@@ -71,10 +71,10 @@ final readonly class CreationContext
     {
         return match ($user->role) {
             Role::Teacher => new self(
-                [...self::libraryItems(), NewMenuItem::Course],
+                [...self::libraryItems(), NewMenuItem::Event, NewMenuItem::Course],
                 Space::personalLibraryFor($user),
             ),
-            Role::Admin => new self([NewMenuItem::Course, NewMenuItem::User, NewMenuItem::ImportUsers]),
+            Role::Admin => new self([NewMenuItem::Event, NewMenuItem::Course, NewMenuItem::User, NewMenuItem::ImportUsers]),
             Role::Student => new self([NewMenuItem::JoinCourse]),
             Role::Guardian => new self([]),
         };
@@ -91,7 +91,7 @@ final readonly class CreationContext
      * Users who cannot add content to the class (students) get what they
      * can do from home instead, such as joining another class.
      *
-     * @param  'stream'|'classwork'|'members'|'grades'|'item'  $page
+     * @param  'stream'|'classwork'|'members'|'grades'|'calendar'|'item'  $page
      */
     public static function forCourse(Space $course, User $user, string $page, ?Topic $topic = null): self
     {
@@ -102,9 +102,10 @@ final readonly class CreationContext
         $h5p = app(AddonManager::class)->isInstalled(H5pAddon::ID) ? [NewMenuItem::H5p] : [];
 
         $allowed = match ($page) {
-            'stream' => [NewMenuItem::Announcement, NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, ...self::kolibri()],
+            'stream' => [NewMenuItem::Announcement, NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, NewMenuItem::Event, ...self::kolibri()],
             'classwork' => [NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, NewMenuItem::Topic, NewMenuItem::FromLibrary, ...self::kolibri()],
             'members' => [NewMenuItem::AddMembers],
+            'calendar' => [NewMenuItem::Event, NewMenuItem::Assignment, ...$h5p],
             'grades' => [NewMenuItem::Assignment, ...$h5p],
             'item' => [NewMenuItem::Material, NewMenuItem::Assignment, ...$h5p, ...self::kolibri()],
         };

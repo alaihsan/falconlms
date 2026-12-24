@@ -19,3 +19,6 @@ Schedule::call(function (): void {
         }
     }
 })->name('falcon:h5p-drafts')->dailyAt('03:10');
+
+// Remind students of unfinished tasks that are due within a day.
+Schedule::command('falcon:remind-due')->hourly()->withoutOverlapping();

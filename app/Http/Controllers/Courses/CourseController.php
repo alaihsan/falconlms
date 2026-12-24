@@ -8,8 +8,10 @@ use App\Models\Item;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\CalendarFeed;
 use App\Support\CreationContext;
 use App\Support\Payload;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,6 +20,12 @@ use Inertia\Response;
 
 class CourseController extends Controller
 {
+    public const array RULES = [
+        'name' => ['required', 'string', 'max:100'],
+        'section' => ['nullable', 'string', 'max:100'],
+        'subject' => ['nullable', 'string', 'max:100'],
+    ];
+
     public function store(Request $request, CreateCourse $createCourse): RedirectResponse
     {
         Gate::authorize('create', Space::class);
@@ -66,15 +74,11 @@ class CourseController extends Controller
             'context' => CreationContext::forCourse($course, $user, 'stream')->toArray(),
             'breadcrumbs' => [['title' => $course->name, 'href' => route('courses.show', $course)]],
             'feed' => $posts->concat($items)->sortByDesc('date')->take(30)->values(),
-            'upcoming' => Item::query()
-                ->where('space_id', $course->id)
-                ->published()
-                ->where('type', 'assignment')
-                ->where('due_at', '>=', now())
-                ->orderBy('due_at')
-                ->limit(5)
-                ->get()
-                ->map(fn (Item $item) => Payload::item($item)),
+            // The next two weeks, without the weekly lessons.
+            'agenda' => array_slice(array_values(array_filter(
+                (new CalendarFeed($user, $course))->between(CarbonImmutable::today(), CarbonImmutable::today()->addWeeks(2)),
+                fn (array $entry) => ! in_array($entry['kind'], ['lesson', 'publish'], true),
+            )), 0, 8),
         ]);
     }
 
@@ -83,6 +87,8 @@ class CourseController extends Controller
         Gate::authorize('manage', $course);
 
         $course->update($this->validated($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Saved.')]);
 
         return back();
     }
@@ -127,11 +133,7 @@ class CourseController extends Controller
     private function validated(Request $request): array
     {
         /** @var array{name: string, section: string|null, subject: string|null} */
-        return $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'section' => ['nullable', 'string', 'max:100'],
-            'subject' => ['nullable', 'string', 'max:100'],
-        ]);
+        return $request->validate(self::RULES);
     }
 
     /**

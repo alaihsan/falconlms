@@ -54,3 +54,36 @@ export function formatBytes(bytes: number | null | undefined): string {
 export function isPast(iso: string | null | undefined): boolean {
     return !!iso && new Date(iso).getTime() < Date.now();
 }
+
+/** A calendar day such as "2026-12-24", the same whatever the time zone. */
+export function formatDay(
+    day: string,
+    options: Intl.DateTimeFormatOptions = {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    },
+): string {
+    return new Intl.DateTimeFormat('id-ID', {
+        ...options,
+        timeZone: 'UTC',
+    }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** The calendar day some days later (or earlier). */
+export function addDays(day: string, days: number): string {
+    const date = new Date(`${day}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+
+    return date.toISOString().slice(0, 10);
+}
+
+/** Scores with a decimal comma: 92,5 */
+export function formatNumber(value: number | null | undefined): string {
+    return value === null || value === undefined
+        ? '–'
+        : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(
+              value,
+          );
+}

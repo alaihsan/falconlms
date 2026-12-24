@@ -24,6 +24,12 @@ materi masuk ke kelas itu.
   "Dari Pustaka…" menyalin materi ke kelas; satu folder menjadi satu topik.
 - **Tugas:** siswa melampirkan file dan menyerahkan, guru menilai dan mengembalikan dengan catatan. Ada halaman
   To-do dan notifikasi di aplikasi.
+- **Rekap tugas per kelas:** siswa melihat tabel nama tugas, tenggat, sudah atau belum diunggah/dikerjakan, waktu kumpul,
+  nilai, dan catatan guru. Guru melihat seluruh siswa. Semuanya bisa diunduh sebagai PDF.
+- **Kalender:** tenggat tugas, jadwal pelajaran, acara, ulangan, libur, dan presensi dalam satu tempat. Saat memberi
+  tenggat, guru melihat jam pelajaran berikutnya dan peringatan kalau harinya libur, ada ulangan, atau tugas menumpuk.
+- **Kelola kelas:** kemajuan tiap tugas, siswa yang perlu perhatian, pengingat, jadwal pelajaran, dan salin kelas. Siswa
+  yang belum selesai diingatkan otomatis sehari sebelum tenggat.
 - **Admin:** kelola pengguna, impor CSV dengan slip password yang bisa dicetak, dan reset password.
 - **Backup harian otomatis** database dan file ke disk terpisah.
 - Berjalan tanpa internet: font dibundel lokal dan tidak ada aset dari CDN.

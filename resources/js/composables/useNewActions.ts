@@ -6,6 +6,7 @@ import UserImportController from '@/actions/App/Http/Controllers/Admin/UserImpor
 import ItemController from '@/actions/App/Http/Controllers/Content/ItemController';
 import UploadController from '@/actions/App/Http/Controllers/Content/UploadController';
 import type {
+    CalendarEntry,
     CreationContext,
     Destination,
     NewMenuItem,
@@ -22,12 +23,16 @@ export type NewDialog =
     | 'add_members'
     | 'from_library'
     | 'from_kolibri'
+    | 'event'
     | 'user';
 
 // Shared by every "+ Baru" button and by NewActions, which renders the dialogs.
 const openDialog = ref<NewDialog | null>(null);
 const fileInput = shallowRef<HTMLInputElement | null>(null);
 const folderInput = shallowRef<HTMLInputElement | null>(null);
+
+// What the event dialog starts with: an existing event, or a day.
+const eventDraft = shallowRef<{ entry?: CalendarEntry; date?: string }>({});
 
 // Files waiting for the user to confirm where they are saved.
 export type PendingUpload = {
@@ -233,14 +238,26 @@ export function useNewActions() {
                 }
 
                 return;
+            case 'event':
+                openEvent();
+
+                return;
             default:
                 openDialog.value = item;
         }
+    }
+
+    /** Add an event (on the given day) or change an existing one. */
+    function openEvent(
+        draft: { entry?: CalendarEntry; date?: string } = {},
+    ): void {
+        eventDraft.value = draft;
+        openDialog.value = 'event';
     }
 
     function close(): void {
         openDialog.value = null;
     }
 
-    return { openDialog, run, close, registerInputs };
+    return { openDialog, eventDraft, run, openEvent, close, registerInputs };
 }

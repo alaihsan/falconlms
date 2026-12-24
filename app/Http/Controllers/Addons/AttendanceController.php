@@ -8,13 +8,13 @@ use App\Models\AttendanceRecord;
 use App\Models\AttendanceSession;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\AttendanceRecap;
 use App\Support\CreationContext;
 use App\Support\Payload;
 use App\Support\SpreadsheetWriter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -90,7 +90,7 @@ class AttendanceController extends Controller
         })->values();
 
         // Build per-student attendance recap matrix.
-        $recap = $this->buildRecap($students, $sessions);
+        $recap = AttendanceRecap::build($students, $sessions);
         $mySummary = ! $canManage
             ? collect($recap)->firstWhere('id', $user->id)
             : null;
@@ -327,7 +327,7 @@ class AttendanceController extends Controller
             ->orderBy('name')
             ->get(['users.id', 'users.name', 'users.username']);
 
-        $recap = $this->buildRecap($students, $sessions);
+        $recap = AttendanceRecap::build($students, $sessions);
 
         $headers = [
             'No',
@@ -382,68 +382,6 @@ class AttendanceController extends Controller
             'Content-Disposition' => 'attachment; filename="presensi-'.$slug.'-'.$date.'.xlsx"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    }
-
-    /**
-     * @param  Collection<int, User>  $students
-     * @param  Collection<int, AttendanceSession>  $sessions
-     * @return list<array{
-     *     id: int,
-     *     name: string,
-     *     username: string,
-     *     totalSessions: int,
-     *     present: int,
-     *     sick: int,
-     *     excused: int,
-     *     absent: int,
-     *     rate: float,
-     * }>
-     */
-    private function buildRecap($students, $sessions): array
-    {
-        $totalSessions = $sessions->count();
-        $byStudent = [];
-
-        foreach ($students as $student) {
-            $byStudent[$student->id] = [
-                'id' => $student->id,
-                'name' => $student->name,
-                'username' => $student->username,
-                'totalSessions' => $totalSessions,
-                'present' => 0,
-                'sick' => 0,
-                'excused' => 0,
-                'absent' => 0,
-                'rate' => 0.0,
-            ];
-        }
-
-        foreach ($sessions as $session) {
-            foreach ($session->records as $rec) {
-                if (! isset($byStudent[$rec->student_id])) {
-                    continue;
-                }
-
-                if ($rec->status === 'present') {
-                    $byStudent[$rec->student_id]['present']++;
-                } elseif ($rec->status === 'sick') {
-                    $byStudent[$rec->student_id]['sick']++;
-                } elseif ($rec->status === 'excused') {
-                    $byStudent[$rec->student_id]['excused']++;
-                } elseif ($rec->status === 'absent') {
-                    $byStudent[$rec->student_id]['absent']++;
-                }
-            }
-        }
-
-        foreach ($byStudent as &$row) {
-            $row['rate'] = $totalSessions > 0
-                ? round(($row['present'] / $totalSessions) * 100, 1)
-                : 0.0;
-        }
-        unset($row);
-
-        return array_values($byStudent);
     }
 
     private function generateCode(): string
