@@ -4,41 +4,19 @@ use App\Addons\AddonManager;
 use App\Addons\H5p\H5pAddon;
 use App\Addons\H5p\H5pSettings;
 use App\Enums\ItemType;
+use App\Jobs\InstallH5pLibraries;
 use App\Models\H5pLiveSession;
 use App\Models\H5pPackage;
 use App\Models\Item;
 use App\Models\Space;
 use App\Models\User;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
-function fakeH5pZip(string $filename = 'kuis.h5p', array $entries = []): UploadedFile
-{
-    $tmp = tempnam(sys_get_temp_dir(), 'falcon_h5p_test_');
-    $zip = new ZipArchive;
-    $zip->open($tmp, ZipArchive::CREATE | ZipArchive::OVERWRITE);
-
-    $files = $entries !== [] ? $entries : [
-        'h5p.json' => json_encode([
-            'title' => 'Kuis Interaktif Aljabar',
-            'language' => 'id',
-            'mainLibrary' => 'H5P.MultiChoice',
-        ]),
-        'content/content.json' => json_encode(['question' => '2 + 2 = ?']),
-    ];
-
-    foreach ($files as $path => $contents) {
-        $zip->addFromString($path, $contents);
-    }
-
-    $zip->close();
-
-    return new UploadedFile($tmp, $filename, 'application/zip', null, true);
-}
-
 beforeEach(function () {
     Storage::fake('local');
+    Queue::fake([InstallH5pLibraries::class]);
     $this->admin = User::factory()->admin()->create();
     $this->teacher = User::factory()->teacher()->create();
     $this->student = User::factory()->create();
@@ -437,7 +415,7 @@ test('admins can configure global H5P settings and view usage stats', function (
         ->and($global['custom_css'])->toBe('.h5p-content { border-radius: 16px; }');
 });
 
-test('teachers can author all 5 H5P Studio content types in-browser, edit them, and download standard .h5p archives', function () {
+test('teachers can author all 5 H5P Studio content types in-browser, and edit them', function () {
     app(AddonManager::class)->install(H5pAddon::ID, $this->admin);
 
     $payloads = [
@@ -456,7 +434,7 @@ test('teachers can author all 5 H5P Studio content types in-browser, edit them, 
             ],
         ],
         'true_false' => [
-            'expectedLibrary' => 'H5P.TrueFalse',
+            'expectedLibrary' => 'H5P.QuestionSet',
             'studio' => [
                 'type' => 'true_false',
                 'statements' => [
@@ -506,15 +484,11 @@ test('teachers can author all 5 H5P Studio content types in-browser, edit them, 
         $pkg = $item->h5pPackage()->firstOrFail();
 
         expect($pkg->main_library)->toBe($spec['expectedLibrary'])
-            ->and(Storage::disk('local')->exists($pkg->storage_dir.'/h5p.json'))->toBeTrue()
-            ->and(Storage::disk('local')->exists($pkg->storage_dir.'/content/content.json'))->toBeTrue()
-            ->and($pkg->archive_path)->not->toBeNull()
-            ->and(Storage::disk('local')->exists((string) $pkg->archive_path))->toBeTrue();
+            ->and(Storage::disk('local')->exists($pkg->storage_dir.'/content/falcon.json'))->toBeTrue()
+            // The .h5p file is only made when the libraries it needs are installed.
+            ->and($pkg->archive_path)->toBeNull();
 
-        // Standard .h5p archive is downloadable and contains h5p.json + content/content.json.
-        $this->actingAs($this->student)->get(route('h5p.download', $item))
-            ->assertOk()
-            ->assertHeader('Content-Type', 'application/zip');
+        $this->actingAs($this->student)->get(route('h5p.download', $item))->assertNotFound();
 
         // Show page exposes studio payload for Duolingo interactive player.
         $this->actingAs($this->student)->get(route('items.show', $item))

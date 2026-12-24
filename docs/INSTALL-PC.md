@@ -96,7 +96,28 @@ menebak-nebak bisa membuat **semua orang** tidak bisa login sampai satu jam.
 Untuk akses dari internet di Docker Desktop, pakai cara A. Cara B lebih cocok di
 server Linux.
 
-## 5. Cadangan dan pemulihan
+## 5. Permainan dan soal interaktif (H5P)
+
+1. Masuk sebagai admin, buka **Pengaya**, lalu pasang **Konten Interaktif H5P**.
+2. Falcon langsung mengunduh 53 jenis resmi dari H5P Hub (sekitar 50 MB setelah
+   dipasang). Kemajuannya terlihat di **Pengaya › H5P**.
+3. Guru membuatnya lewat **+ Baru › H5P**.
+
+Setelah terpasang, internet tidak dibutuhkan lagi, kecuali untuk isi yang memang
+dari luar seperti video YouTube.
+
+- **Server tanpa internet**: di komputer lain, unduh contoh paket `.h5p` dari
+  h5p.org (tombol _Reuse_), lalu unggah di **Pengaya › H5P › Unggah pustaka**.
+- **Mikrofon dan kamera** (Ucapkan Kata, Perekam Suara, Berburu dengan Kamera)
+  hanya diizinkan browser lewat HTTPS, jadi buka Falcon lewat domainnya. Ucapkan
+  Kata juga membutuhkan Chrome atau Edge dan internet di perangkat siswa.
+- **Nilai H5P dihitung di browser siswa**, dan jawabannya ikut terkirim ke sana.
+  Itu cara kerja H5P di semua LMS. Pakai untuk latihan dan kuis harian, bukan
+  untuk ujian penting.
+- Paket `.h5p` dari luar yang membawa program sendiri dijalankan terpisah dari
+  akun pengguna.
+
+## 6. Cadangan dan pemulihan
 
 Setiap pukul 02.00 database dan file disalin ke folder `backups` (database
 disimpan 14 hari). PC harus menyala pada jam itu.
@@ -125,7 +146,7 @@ docker compose --env-file docker.env run --rm --no-deps -u root -v ./backups/fil
 docker compose --env-file docker.env up -d
 ```
 
-## 6. Memperbarui
+## 7. Memperbarui
 
 1. Cadangkan (perintah di atas).
 2. Ganti file di folder Falcon dengan versi baru (`git pull`, atau ekstrak ZIP

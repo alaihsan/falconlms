@@ -2,6 +2,9 @@
 
 namespace App\Addons\H5p;
 
+use App\Addons\H5p\Library\ContentWriter;
+use App\Addons\H5p\Library\LibraryStore;
+use App\Addons\H5p\Library\PackageFiles;
 use App\Support\Uploads;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -14,10 +17,6 @@ use ZipArchive;
  */
 final class H5pExtractor
 {
-    private const int MAX_FILES = 2000;
-
-    private const int MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
-
     /** @var list<string> */
     private const array BLOCKED_EXTENSIONS = [
         'php', 'phtml', 'php3', 'php4', 'php5', 'phar', 'sh', 'bash', 'exe', 'bat', 'cmd', 'com', 'msi', 'htaccess',
@@ -28,7 +27,7 @@ final class H5pExtractor
      *     main_library: string,
      *     title: string|null,
      *     storage_dir: string,
-     *     archive_path: string,
+     *     archive_path: string|null,
      *     original_name: string,
      *     size: int,
      *     metadata: array<string, mixed>,
@@ -39,103 +38,70 @@ final class H5pExtractor
         $realPath = $file->getRealPath();
 
         if ($realPath === false) {
-            throw ValidationException::withMessages(['h5p_file' => __('Invalid H5P package.')]);
+            throw self::invalid(__('Invalid H5P package.'));
         }
 
         $zip = new ZipArchive;
 
         if ($zip->open($realPath) !== true) {
-            throw ValidationException::withMessages(['h5p_file' => __('The file is not a valid H5P package.')]);
+            throw self::invalid(__('The file is not a valid H5P package.'));
         }
 
         try {
-            if ($zip->numFiles === 0 || $zip->numFiles > self::MAX_FILES) {
-                throw ValidationException::withMessages(['h5p_file' => __('Invalid H5P package.')]);
-            }
+            $names = PackageFiles::names($zip)
+                ?? throw self::invalid(__('The H5P package contains unsafe file paths or is too large.'));
 
             $h5pJsonRaw = $zip->getFromName('h5p.json');
 
             if (! is_string($h5pJsonRaw)) {
-                throw ValidationException::withMessages(['h5p_file' => __('This archive is missing h5p.json.')]);
+                throw self::invalid(__('This archive is missing h5p.json.'));
             }
 
             $meta = json_decode($h5pJsonRaw, true);
 
             if (! is_array($meta) || empty($meta['mainLibrary']) || ! is_string($meta['mainLibrary'])) {
-                throw ValidationException::withMessages(['h5p_file' => __('The h5p.json manifest is invalid.')]);
+                throw self::invalid(__('The h5p.json manifest is invalid.'));
             }
 
-            $totalBytes = 0;
-
-            for ($i = 0; $i < $zip->numFiles; $i++) {
-                $stat = $zip->statIndex($i);
-
-                if ($stat === false) {
-                    continue;
+            foreach ($names as $name) {
+                if (in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), self::BLOCKED_EXTENSIONS, true)) {
+                    throw self::invalid(__('The H5P package contains unsupported executable files.'));
                 }
+            }
 
-                $entry = $stat['name'];
-
-                // Reject zip-slip path traversal or Windows separators.
-                if (
-                    str_starts_with($entry, '/')
-                    || str_contains($entry, '\\')
-                    || str_contains($entry, '..')
-                    || str_contains($entry, "\0")
-                ) {
-                    throw ValidationException::withMessages(['h5p_file' => __('The H5P package contains unsafe file paths.')]);
-                }
-
-                $totalBytes += (int) $stat['size'];
-
-                if ($totalBytes > self::MAX_UNCOMPRESSED_BYTES) {
-                    throw ValidationException::withMessages(['h5p_file' => __('The H5P package is too large when extracted.')]);
-                }
-
-                if (! str_ends_with($entry, '/')) {
-                    $ext = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
-                    $base = strtolower(basename($entry));
-
-                    if ($base === '.htaccess' || in_array($ext, self::BLOCKED_EXTENSIONS, true)) {
-                        throw ValidationException::withMessages(['h5p_file' => __('The H5P package contains unsupported executable files.')]);
-                    }
-                }
+            if (! in_array('content/content.json', $names, true)) {
+                throw self::invalid(__('This archive is missing content/content.json.'));
             }
 
             $uuid = Str::uuid()->toString();
             $storageDir = 'h5p/packages/'.$uuid;
-            $archivePath = 'h5p/archives/'.$uuid.'.h5p';
             $disk = Storage::disk('local');
-            $disk->makeDirectory($storageDir);
 
-            $archiveStream = fopen($realPath, 'rb');
+            foreach ($names as $name) {
+                $stream = PackageFiles::allowed($name, PackageFiles::SANDBOX) ? $zip->getStream($name) : false;
 
-            if ($archiveStream !== false) {
-                try {
-                    $disk->put($archivePath, $archiveStream);
-                } finally {
-                    fclose($archiveStream);
+                if ($stream !== false) {
+                    $disk->put($storageDir.'/'.$name, $stream);
+                    fclose($stream);
                 }
             }
 
-            for ($i = 0; $i < $zip->numFiles; $i++) {
-                $entry = $zip->getNameIndex($i);
+            $archivePath = null;
 
-                if ($entry === false || str_ends_with($entry, '/')) {
-                    continue;
+            // With the shared libraries it can be edited in Studio, and runs without a sandbox.
+            if (! (new ContentWriter(LibraryStore::shared()))->adopt($storageDir)) {
+                $missing = self::missingLibraries($disk->path($storageDir), $meta);
+
+                if ($missing !== []) {
+                    $disk->deleteDirectory($storageDir);
+
+                    throw self::invalid(__('This package needs H5P libraries that are not installed: :names. Ask the administrator to install them in Add-ons › H5P.', [
+                        'names' => implode(', ', array_slice($missing, 0, 5)),
+                    ]));
                 }
 
-                $stream = $zip->getStream($entry);
-
-                if ($stream === false) {
-                    continue;
-                }
-
-                try {
-                    $disk->put($storageDir.'/'.$entry, $stream);
-                } finally {
-                    fclose($stream);
-                }
+                $archivePath = 'h5p/archives/'.$uuid.'.h5p';
+                $disk->putFileAs('h5p/archives', $file, $uuid.'.h5p');
             }
 
             $authors = [];
@@ -154,8 +120,9 @@ final class H5pExtractor
                 'storage_dir' => $storageDir,
                 'archive_path' => $archivePath,
                 'original_name' => Uploads::cleanName($file->getClientOriginalName()),
-                'size' => (int) $file->getSize(),
+                'size' => array_sum(array_map(fn (string $path): int => $disk->size($path), $disk->allFiles($storageDir))) + ($archivePath === null ? 0 : (int) $file->getSize()),
                 'metadata' => [
+                    'engine' => $archivePath === null ? ContentWriter::ENGINE : 'package',
                     'language' => isset($meta['language']) && is_string($meta['language']) ? $meta['language'] : 'id',
                     'mainLibrary' => $meta['mainLibrary'],
                     'license' => isset($meta['license']) && is_string($meta['license']) ? $meta['license'] : null,
@@ -165,5 +132,27 @@ final class H5pExtractor
         } finally {
             $zip->close();
         }
+    }
+
+    /**
+     * Libraries a package needs but does not bring itself.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return list<string>
+     */
+    private static function missingLibraries(string $directory, array $manifest): array
+    {
+        $dependencies = LibraryStore::dependencies($manifest['preloadedDependencies'] ?? null);
+
+        if (! in_array($manifest['mainLibrary'], array_column($dependencies, 'machineName'), true)) {
+            return [(string) $manifest['mainLibrary']];
+        }
+
+        return (new LibraryStore($directory))->loadOrder($dependencies)['missing'];
+    }
+
+    private static function invalid(string $message): ValidationException
+    {
+        return ValidationException::withMessages(['h5p_file' => $message]);
     }
 }

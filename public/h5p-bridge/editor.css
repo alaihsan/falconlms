@@ -1,0 +1,16 @@
+/* The type is chosen in Falcon and the title comes from Falcon's own form. */
+.h5peditor > select[name='h5peditor-library'],
+.h5peditor > .h5p-tutorial-url,
+.h5peditor > .h5p-example-url,
+.h5peditor
+    > .h5peditor-form
+    > .tree
+    > .field-name-extraTitle
+    > *:not(.h5peditor-guided-tour) {
+    display: none !important;
+}
+
+.h5peditor > .h5peditor-form > .tree > .field-name-extraTitle {
+    min-height: 0;
+    margin: 0;
+}

@@ -11,3 +11,19 @@ parameters:
         - routes/
 
     level: 7
+
+    ignoreErrors:
+        # These classes implement the untyped interfaces of the official H5P library.
+        -
+            identifiers:
+                - missingType.iterableValue
+                - missingType.parameter
+            paths:
+                - app/Addons/H5p/Library/UnusedFrameworkMethods.php
+                - app/Addons/H5p/Library/Framework.php
+                - app/Addons/H5p/Library/EditorStorage.php
+        -
+            identifiers:
+                - missingType.return
+                - return.type
+            path: app/Addons/H5p/Library/UnusedFrameworkMethods.php

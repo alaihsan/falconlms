@@ -2,17 +2,19 @@
 
 namespace App\Addons\H5p;
 
+use App\Addons\H5p\Library\IndonesianTexts;
+use App\Addons\H5p\Library\LibraryStore;
+use App\Models\H5pPackage;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use ZipArchive;
+use stdClass;
 
 /**
- * Builds standard .h5p packages directly from the browser-based Falcon H5P
- * Studio (Quiz, True/False, Fill in the Blanks, Dialog Cards, Accordion),
- * writing both the extracted directory and a downloadable .h5p ZIP archive
- * onto private local storage without any external network calls.
+ * The quick activities of Falcon H5P Studio (Quiz, True/False, Fill in the
+ * Blanks, Dialog Cards, Accordion): short forms, played by Falcon itself, that
+ * can be downloaded as standard H5P content.
  */
 final class H5pStudioBuilder
 {
@@ -24,13 +26,13 @@ final class H5pStudioBuilder
         'accordion',
     ];
 
-    /** @var array<string, array{library: string, major: int, minor: int}> */
-    private const array LIBRARY_MAP = [
-        'quiz' => ['library' => 'H5P.QuestionSet', 'major' => 1, 'minor' => 20],
-        'true_false' => ['library' => 'H5P.TrueFalse', 'major' => 1, 'minor' => 8],
-        'fill_blanks' => ['library' => 'H5P.Blanks', 'major' => 1, 'minor' => 14],
-        'dialog_cards' => ['library' => 'H5P.Dialogcards', 'major' => 1, 'minor' => 9],
-        'accordion' => ['library' => 'H5P.Accordion', 'major' => 1, 'minor' => 0],
+    /** @var array<string, string> */
+    private const array LIBRARIES = [
+        'quiz' => 'H5P.QuestionSet',
+        'true_false' => 'H5P.QuestionSet',
+        'fill_blanks' => 'H5P.Blanks',
+        'dialog_cards' => 'H5P.Dialogcards',
+        'accordion' => 'H5P.Accordion',
     ];
 
     /**
@@ -41,7 +43,7 @@ final class H5pStudioBuilder
      *     main_library: string,
      *     title: string|null,
      *     storage_dir: string,
-     *     archive_path: string,
+     *     archive_path: null,
      *     original_name: string,
      *     size: int,
      *     metadata: array<string, mixed>,
@@ -65,81 +67,110 @@ final class H5pStudioBuilder
             'accordion' => self::normalizeAccordion($raw),
         };
 
-        $lib = self::LIBRARY_MAP[$type];
-        $authors = [['name' => $author->name, 'role' => 'Author']];
-
-        $h5pJson = [
-            'title' => $title,
-            'language' => 'id',
-            'mainLibrary' => $lib['library'],
-            'embedTypes' => ['div'],
-            'license' => 'U',
-            'authors' => $authors,
-            'preloadedDependencies' => [
-                [
-                    'machineName' => $lib['library'],
-                    'majorVersion' => $lib['major'],
-                    'minorVersion' => $lib['minor'],
-                ],
-            ],
-        ];
-
-        $contentJson = [
-            ...self::toStandardContentJson($type, $title, $normalized),
-            'falconStudio' => [
-                'version' => 1,
-                'type' => $type,
-                'data' => $normalized,
-            ],
-        ];
-
-        $h5pJsonStr = json_encode($h5pJson, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        $contentJsonStr = json_encode($contentJson, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-
-        $disk = Storage::disk('local');
-        $uuid = (string) Str::uuid();
-        $storageDir = 'h5p/'.$uuid;
-        $archivePath = 'h5p/archives/'.$uuid.'.h5p';
-
-        $disk->makeDirectory($storageDir.'/content');
-        $disk->makeDirectory('h5p/archives');
-        $disk->put($storageDir.'/h5p.json', $h5pJsonStr);
-        $disk->put($storageDir.'/content/content.json', $contentJsonStr);
-
-        $zipPath = $disk->path($archivePath);
-        $zip = new ZipArchive;
-
-        if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-            $disk->deleteDirectory($storageDir);
-
-            throw ValidationException::withMessages([
-                'h5p_studio' => 'Gagal mengemas arsip .h5p di server.',
-            ]);
-        }
-
-        $zip->addFromString('h5p.json', $h5pJsonStr);
-        $zip->addFromString('content/content.json', $contentJsonStr);
-        $zip->close();
-
-        $slug = Str::slug($title) ?: 'aktivitas-h5p';
-        $size = is_file($zipPath) ? (int) filesize($zipPath) : strlen($h5pJsonStr) + strlen($contentJsonStr);
+        // Played by Falcon itself; the standard .h5p file is made on download.
+        $json = json_encode(['type' => $type, 'data' => $normalized], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $storageDir = 'h5p/packages/'.Str::uuid();
+        Storage::disk('local')->put($storageDir.'/content/falcon.json', $json);
 
         return [
-            'main_library' => $lib['library'],
+            'main_library' => self::LIBRARIES[$type],
             'title' => $title,
             'storage_dir' => $storageDir,
-            'archive_path' => $archivePath,
-            'original_name' => $slug.'.h5p',
-            'size' => $size,
+            'archive_path' => null,
+            'original_name' => (Str::slug($title) ?: 'aktivitas-h5p').'.h5p',
+            'size' => strlen($json),
             'metadata' => [
                 'language' => 'id',
                 'license' => 'U',
-                'authors' => $authors,
+                'authors' => [['name' => $author->name, 'role' => 'Author']],
                 'studio' => true,
                 'studio_type' => $type,
                 'studio_data' => $normalized,
             ],
         ];
+    }
+
+    public static function isStudio(H5pPackage $package): bool
+    {
+        $meta = $package->metadata ?? [];
+
+        return ! empty($meta['studio']) && in_array($meta['studio_type'] ?? null, self::TYPES, true) && is_array($meta['studio_data'] ?? null);
+    }
+
+    /**
+     * The same activity as standard H5P content, or null when its libraries
+     * are not installed.
+     *
+     * @return array{array{machineName: string, majorVersion: int, minorVersion: int}, stdClass}|null
+     */
+    public static function standard(H5pPackage $package, LibraryStore $store): ?array
+    {
+        $type = $package->metadata['studio_type'];
+        $names = [self::LIBRARIES[$type], ...match ($type) {
+            'quiz' => ['H5P.MultiChoice'],
+            'true_false' => ['H5P.TrueFalse'],
+            'accordion' => ['H5P.AdvancedText'],
+            default => [],
+        }];
+        $libraries = [];
+
+        foreach ($names as $name) {
+            // The version a content type itself asks for, which can be older than the newest.
+            $library = $libraries === []
+                ? $store->latest($name)
+                : self::allowedVersion($store, $libraries[0], $name);
+
+            if ($library === null) {
+                return null;
+            }
+
+            $libraries[] = $library;
+        }
+
+        $main = $libraries[0];
+        $child = isset($libraries[1])
+            ? fn (array $params, string $title): array => [
+                'library' => LibraryStore::name($libraries[1]['machineName'], $libraries[1]['majorVersion'], $libraries[1]['minorVersion']),
+                'params' => [...IndonesianTexts::defaults($store->root().'/'.$libraries[1]['folder']), ...$params],
+                'subContentId' => (string) Str::uuid(),
+                'metadata' => ['title' => $title, 'license' => 'U', 'contentType' => $libraries[1]['title']],
+            ]
+            : fn (array $params, string $title): array => $params;
+        $params = [
+            ...IndonesianTexts::defaults($store->root().'/'.$main['folder']),
+            ...self::standardParams($type, (string) $package->title, $package->metadata['studio_data'], $child),
+        ];
+        /** @var stdClass $object */
+        $object = json_decode(json_encode($params, JSON_THROW_ON_ERROR));
+
+        return [
+            ['machineName' => $main['machineName'], 'majorVersion' => $main['majorVersion'], 'minorVersion' => $main['minorVersion']],
+            $object,
+        ];
+    }
+
+    /**
+     * @param  array{folder: string}  $main
+     * @return array{machineName: string, title: string, majorVersion: int, minorVersion: int, folder: string}|null
+     */
+    private static function allowedVersion(LibraryStore $store, array $main, string $name): ?array
+    {
+        $semantics = (string) @file_get_contents($store->root()."/{$main['folder']}/semantics.json");
+
+        if (preg_match_all('/"('.preg_quote($name, '/').' \d+\.\d+)"/', $semantics, $matches) === 0) {
+            return null;
+        }
+
+        foreach (array_unique($matches[1]) as $candidate) {
+            $library = LibraryStore::parse($candidate);
+            $library = $library === null ? null : $store->find($library['machineName'], $library['majorVersion'], $library['minorVersion']);
+
+            if ($library !== null) {
+                return $library;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -355,57 +386,67 @@ final class H5pStudioBuilder
     }
 
     /**
-     * Produce standard H5P content.json keys alongside the Falcon Studio payload
-     * so exported .h5p archives follow H5P conventions.
-     *
-     * @param  array<string, mixed>  $normalized
+     * @param  array<string, mixed>  $data
+     * @param  callable(array<string, mixed>, string): array<string, mixed>  $child
      * @return array<string, mixed>
      */
-    private static function toStandardContentJson(string $type, string $title, array $normalized): array
+    private static function standardParams(string $type, string $title, array $data, callable $child): array
     {
+        $html = fn (string $text): string => '<p>'.nl2br(e($text), false).'</p>';
+
         return match ($type) {
             'quiz' => [
-                'introPage' => ['showIntroPage' => false, 'title' => $title],
-                'questions' => array_map(function (array $q): array {
-                    $answers = [];
-
-                    foreach (array_values($q['options']) as $idx => $opt) {
-                        $answers[] = [
-                            'text' => '<p>'.e((string) $opt).'</p>',
-                            'correct' => $idx === $q['correctIndex'],
-                        ];
-                    }
-
-                    return [
-                        'library' => 'H5P.MultiChoice 1.16',
-                        'params' => [
-                            'question' => '<p>'.e((string) $q['question']).'</p>',
-                            'answers' => $answers,
+                'questions' => array_map(fn (array $q): array => $child([
+                    'question' => $html($q['question']),
+                    'answers' => array_map(fn (mixed $option, int|string $index): array => [
+                        'text' => '<div>'.e((string) $option).'</div>',
+                        'correct' => $index === $q['correctIndex'],
+                        'tipsAndFeedback' => [
+                            'tip' => '',
+                            'chosenFeedback' => $q['explanation'] === '' ? '' : '<div>'.e($q['explanation']).'</div>',
+                            'notChosenFeedback' => '',
                         ],
-                    ];
-                }, $normalized['questions']),
+                    ], array_values($q['options']), array_keys(array_values($q['options']))),
+                ], Str::limit($q['question'], 60)), $data['questions']),
             ],
             'true_false' => [
-                'question' => '<p>'.e($normalized['statements'][0]['statement']).'</p>',
-                'correct' => $normalized['statements'][0]['isTrue'] ? 'true' : 'false',
+                'questions' => array_map(fn (array $s): array => $child([
+                    'question' => $html($s['statement']),
+                    'correct' => $s['isTrue'] ? 'true' : 'false',
+                    'behaviour' => [
+                        'enableRetry' => true,
+                        'enableSolutionsButton' => true,
+                        'enableCheckButton' => true,
+                        'confirmCheckDialog' => false,
+                        'confirmRetryDialog' => false,
+                        'autoCheck' => false,
+                        'feedbackOnCorrect' => $s['explanation'],
+                        'feedbackOnWrong' => $s['explanation'],
+                    ],
+                ], Str::limit($s['statement'], 60)), $data['statements']),
             ],
             'fill_blanks' => [
-                'text' => '<p>'.e($title).'</p>',
-                'questions' => array_map(fn (array $it) => '<p>'.e($it['text']).'</p>', $normalized['items']),
+                'text' => $html($title),
+                'questions' => array_map(fn (array $item): string => $html(
+                    // H5P writes the hint inside the answer: *answer:hint*
+                    $item['hint'] === ''
+                        ? $item['text']
+                        : (string) preg_replace('/\*([^*:]+)\*/', '*$1:'.str_replace(['*', ':', '$', '\\'], '', $item['hint']).'*', $item['text'], 1),
+                ), $data['items']),
             ],
             'dialog_cards' => [
-                'title' => $title,
-                'dialogs' => array_map(fn (array $c) => [
-                    'text' => '<p>'.e($c['front']).'</p>',
-                    'answer' => '<p>'.e($c['back']).'</p>',
-                    'tips' => ['front' => $c['tip']],
-                ], $normalized['cards']),
+                'title' => $html($title),
+                'dialogs' => array_map(fn (array $card): array => [
+                    'text' => $html($card['front']),
+                    'answer' => $html($card['back']),
+                    'tips' => array_filter(['front' => $card['tip']]),
+                ], $data['cards']),
             ],
             'accordion' => [
-                'panels' => array_map(fn (array $p) => [
-                    'title' => $p['title'],
-                    'content' => ['params' => ['text' => '<p>'.nl2br(e($p['content'])).'</p>']],
-                ], $normalized['panels']),
+                'panels' => array_map(fn (array $panel): array => [
+                    'title' => $panel['title'],
+                    'content' => $child(['text' => $html($panel['content'])], $panel['title']),
+                ], $data['panels']),
             ],
             default => [],
         };

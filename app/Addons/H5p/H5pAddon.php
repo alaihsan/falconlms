@@ -3,10 +3,12 @@
 namespace App\Addons\H5p;
 
 use App\Addons\Addon;
+use App\Addons\H5p\Library\LibraryStore;
+use App\Jobs\InstallH5pLibraries;
 
 /**
  * Optional H5P interactive content add-on: offline .h5p package upload,
- * browser playback via h5p-standalone, and automatic xAPI grade capture.
+ * the official H5P editor and player, and automatic xAPI grade capture.
  */
 class H5pAddon implements Addon
 {
@@ -24,12 +26,12 @@ class H5pAddon implements Addon
 
     public function description(): string
     {
-        return 'Unggah dan putar paket konten interaktif H5P (.h5p) buatan Lumi Desktop atau H5P secara offline di server sekolah, lengkap dengan pencatatan skor xAPI otomatis ke Buku Nilai.';
+        return 'Buat lebih dari 50 jenis kuis, permainan, dan materi interaktif H5P langsung di Falcon, atau unggah paket .h5p. Berjalan di server sekolah, dengan skor otomatis ke Buku Nilai.';
     }
 
     public function version(): string
     {
-        return '1.0.0';
+        return '2.0.0';
     }
 
     public function category(): string
@@ -48,16 +50,20 @@ class H5pAddon implements Addon
     public function features(): array
     {
         return [
+            'Editor resmi H5P berbahasa Indonesia untuk semua jenis: kuis, TTS, permainan memori, video interaktif, dan lainnya',
             'Unggah paket .h5p di Pustaka Saya maupun langsung di Kelas lewat tombol + Baru',
-            'Pemutar H5P offline di browser (dibundel lokal tanpa CDN/internet)',
+            'Diputar dari server sendiri tanpa internet setelah pustaka terpasang',
             'Skor xAPI otomatis tersimpan ke Tab Nilai (Gradebook) untuk H5P berpoin',
-            'Validasi keamanan arsip ZIP (anti zip-slip, batas ukuran, dan isolasi akses)',
+            'Paket dari luar dijalankan terpisah dari akun pengguna',
         ];
     }
 
     public function onInstall(): void
     {
         // Schema is already migrated; enabling the add-on activates routes and UI.
+        if (LibraryStore::shared()->all() === []) {
+            InstallH5pLibraries::start();
+        }
     }
 
     public function onUninstall(): void

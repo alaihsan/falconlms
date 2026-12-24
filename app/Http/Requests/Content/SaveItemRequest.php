@@ -63,7 +63,7 @@ class SaveItemRequest extends FormRequest
             'scheduled_at' => $space->isCourse() ? ['nullable', 'date', 'after:now'] : ['prohibited'],
             'h5p_file' => $h5pEnabled
                 ? [
-                    $isCreate && $this->input('type') === ItemType::H5p->value ? 'required_without:h5p_studio' : 'nullable',
+                    $isCreate && $this->input('type') === ItemType::H5p->value ? 'required_without_all:h5p_studio,h5p_content' : 'nullable',
                     'nullable',
                     'file',
                     'max:'.config('falcon.uploads.max_kilobytes'),
@@ -71,6 +71,9 @@ class SaveItemRequest extends FormRequest
                 ]
                 : ['prohibited'],
             'h5p_studio' => $h5pEnabled ? ['nullable', 'string', 'max:200000'] : ['prohibited'],
+            'h5p_content' => $h5pEnabled ? ['nullable', 'array:library,params'] : ['prohibited'],
+            'h5p_content.library' => ['required_with:h5p_content', 'string', 'max:300'],
+            'h5p_content.params' => ['required_with:h5p_content', 'string', 'max:5000000'],
             'h5p_settings' => $h5pEnabled ? ['nullable', 'array'] : ['prohibited'],
             'h5p_settings.scoring_mode' => ['nullable', Rule::in(H5pSettings::SCORING_MODES)],
             'h5p_settings.max_attempts' => ['nullable', 'integer', 'min:0', 'max:100'],

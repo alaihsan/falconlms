@@ -74,6 +74,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | H5P
+    |--------------------------------------------------------------------------
+    |
+    | Where administrators download the official content types from. Servers
+    | without internet can install them from .h5p files instead.
+    |
+    */
+
+    'h5p' => [
+        'hub' => rtrim((string) env('FALCON_H5P_HUB', 'https://api.h5p.org/v1'), '/'),
+        'registration' => env('FALCON_H5P_HUB_REGISTRATION', 'https://hub-api.h5p.org/v1/sites'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Login protection
     |--------------------------------------------------------------------------
     |

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Attachment;
+use App\Models\H5pPackage;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
@@ -51,6 +52,7 @@ final class StorageQuota
      */
     public static function usedBy(User $user): int
     {
-        return (int) Attachment::query()->where('created_by', $user->id)->sum('size');
+        return (int) Attachment::query()->where('created_by', $user->id)->sum('size')
+            + (int) H5pPackage::query()->whereRelation('item', 'created_by', $user->id)->sum('size');
     }
 }
